@@ -13,9 +13,14 @@ import type {
   Transaksi,
 } from './types';
 
-const API_BASE =
-  ((import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ||
-    'https://lpjin-api.vercel.app').replace(/\/+$/, '') + '/api/v1';
+export const API_ORIGIN = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ||
+  'https://lpjin-api.vercel.app'
+)
+  .replace(/\/+$/, '')
+  .replace(/\/api(?:\/(?:v1|auth))?$/i, '');
+
+const API_BASE = `${API_ORIGIN}/api/v1`;
 
 export class ApiError extends Error {
   readonly status: number;

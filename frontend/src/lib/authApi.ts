@@ -1,8 +1,6 @@
-import { ApiError } from './api';
+import { API_ORIGIN, ApiError } from './api';
 
-const AUTH_API_BASE =
-  ((import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ||
-    'https://lpjin-api.vercel.app').replace(/\/+$/, '') + '/api/auth';
+const AUTH_API_BASE = `${API_ORIGIN}/api/auth`;
 
 export interface AuthSessionTokens {
   access_token: string;
