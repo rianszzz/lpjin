@@ -28,7 +28,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { activeOrg, kegiatanList, setDrawerOpen, logout } = useAppStore();
+  const { activeOrg, kegiatanList, session, setDrawerOpen, logout } = useAppStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
@@ -63,25 +63,31 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     navigate('/');
   };
 
+  const orgLabel = activeOrg.singkatan || activeOrg.nama;
+
   return (
-    <div data-ui="true" className="min-h-dvh bg-canvas text-ink">
+    <div data-ui="true" className="min-h-dvh overflow-x-clip bg-canvas text-ink">
       <header className="lpj-sticky-header sticky top-0 z-30 border-b border-border-subtle bg-surface">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
             <Link to="/" aria-label="Beranda LPJin" className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px]">
               <BrandLogo />
             </Link>
             <span className="h-4 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
             <Link
               to="/kegiatan"
-              className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ink transition-colors hover:text-teal"
+              title={activeOrg.nama}
+              className="inline-flex min-h-[44px] min-w-0 flex-1 items-center text-sm font-bold text-ink transition-colors hover:text-teal md:flex-initial md:max-w-[260px] lg:max-w-[320px]"
             >
-              {activeOrg.singkatan || activeOrg.nama}
+              <span className="block min-w-0 truncate">{orgLabel}</span>
             </Link>
             {showStepper && activeKegiatan && (
               <>
                 <span className="hidden h-4 w-px shrink-0 bg-border-subtle lg:inline-block" aria-hidden="true" />
-                <span className="hidden max-w-xs truncate text-sm font-medium text-ink-secondary lg:inline">
+                <span
+                  title={activeKegiatan.nama}
+                  className="hidden min-w-0 max-w-xs truncate text-sm font-medium text-ink-secondary lg:inline"
+                >
                   {activeKegiatan.nama}
                 </span>
               </>
@@ -90,6 +96,14 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
           {/* Desktop header actions */}
           <div className="hidden shrink-0 items-center gap-2 md:flex">
+            {session?.nama && (
+              <span
+                title={session.email ? `${session.nama} (${session.email})` : session.nama}
+                className="max-w-[180px] truncate px-1.5 text-sm font-medium text-ink-secondary"
+              >
+                {session.nama}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -128,8 +142,18 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border-subtle bg-surface px-4 py-3 md:hidden"
           >
             <div className="space-y-3">
+              <div className="rounded-[6px] border border-border-subtle bg-surface-subtle px-3.5 py-2.5">
+                <p className="break-words text-sm font-bold text-ink">{activeOrg.nama}</p>
+                {session?.nama && (
+                  <p className="mt-0.5 break-words text-xs font-medium text-ink-secondary">
+                    {session.nama}
+                    {session.email && session.email !== session.nama ? ` · ${session.email}` : ''}
+                  </p>
+                )}
+              </div>
+
               {showStepper && activeKegiatan && (
-                <div className="rounded-[6px] bg-surface-subtle px-3 py-2 text-sm font-semibold text-ink">
+                <div className="rounded-[6px] bg-surface-subtle px-3.5 py-2 text-sm font-semibold text-ink break-words">
                   {activeKegiatan.nama}
                 </div>
               )}

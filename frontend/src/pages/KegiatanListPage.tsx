@@ -138,22 +138,22 @@ export const KegiatanListPage: React.FC = () => {
   return (
     <WorkspaceShell showStepper={false} pageTitle="Daftar Kegiatan">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
             Daftar Kegiatan
           </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
+          <p className="mt-1 break-words text-sm text-ink-secondary">
             {activeOrg.nama}
             {activeOrg.institusi ? `, ${activeOrg.institusi}` : ''}
           </p>
         </div>
 
-        {isBendahara && (
+        {isBendahara && kegiatanList.length > 0 && (
           <button
             type="button"
             disabled={workspaceLoading}
             onClick={handleOpenCreate}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
           >
             Buat Kegiatan
           </button>
@@ -194,7 +194,7 @@ export const KegiatanListPage: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <h2 className="text-lg font-bold text-ink">{k.nama}</h2>
+                    <h2 className="break-words text-lg font-bold text-ink">{k.nama}</h2>
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
                       <span
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${
