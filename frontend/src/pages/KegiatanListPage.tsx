@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatRupiah, statusKegiatanLabel } from '../lib/format';
-import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
+import { Modal, StatePanel } from '../components/Primitives';
 import { useToast } from '../components/Toast';
 import type { KegiatanStatus } from '../lib/types';
 
@@ -138,12 +138,21 @@ export const KegiatanListPage: React.FC = () => {
                 className="flex flex-col justify-between gap-4 rounded-[8px] border border-border-subtle bg-surface p-5 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <h2 className="text-lg font-bold text-ink">{k.nama}</h2>
-                    <StatusBadge
-                      tone={k.status === 'finalized' ? 'ok' : k.status.includes('gate') ? 'amber' : 'teal'}
-                      label={statusKegiatanLabel(k.status)}
-                    />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          k.status === 'finalized'
+                            ? 'bg-ok-text'
+                            : k.status.includes('gate')
+                              ? 'bg-danger'
+                              : 'bg-teal'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{statusKegiatanLabel(k.status)}</span>
+                    </span>
                   </div>
                   <p className="mt-1 text-xs tabular-nums text-ink-muted">
                     Periode: {k.tanggal_mulai} s.d. {k.tanggal_selesai} • Pagu: {formatRupiah(k.pagu_dana)} • Kuota: {k.kuota_bukti} bukti

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { IconAlert, IconCheck, IconDocument, IconLock, IconSpinner } from './Icons';
 
 export type BadgeTone = 'ok' | 'amber' | 'danger' | 'info' | 'neutral' | 'teal';
@@ -29,8 +29,9 @@ export const Modal: React.FC<{
   open: boolean;
   title: string;
   onClose: () => void;
+  hideCloseButton?: boolean;
   children: React.ReactNode;
-}> = ({ open, title, onClose, children }) => {
+}> = ({ open, title, onClose, hideCloseButton = false, children }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -91,18 +92,133 @@ export const Modal: React.FC<{
           <h2 id={titleId} className="text-lg font-bold text-ink">
             {title}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] border border-border-subtle px-3 text-sm font-semibold text-ink-secondary hover:bg-surface-subtle"
-            aria-label="Tutup dialog"
-          >
-            Tutup
-          </button>
+          {!hideCloseButton && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] border border-border-subtle px-3 text-sm font-semibold text-ink-secondary hover:bg-surface-subtle"
+              aria-label="Tutup dialog"
+            >
+              Tutup
+            </button>
+          )}
         </div>
         {children}
       </div>
     </div>
+  );
+};
+
+export const HoldConfirmButton: React.FC<{
+  label?: string;
+  durationMs?: number;
+  onConfirm: () => void;
+  disabled?: boolean;
+}> = ({ label = 'Ya', durationMs = 1500, onConfirm, disabled = false }) => {
+  const [holding, setHolding] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [completed, setCompleted] = useState(false);
+
+  const rafRef = useRef<number | null>(null);
+  const startRef = useRef<number>(0);
+  const confirmedRef = useRef(false);
+
+  const stopHold = useCallback((reset: boolean) => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setHolding(false);
+    if (reset && !confirmedRef.current) {
+      setProgress(0);
+    }
+  }, []);
+
+  const startHold = useCallback(() => {
+    if (disabled || confirmedRef.current || holding) return;
+    setHolding(true);
+    startRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startRef.current;
+      const ratio = Math.min(1, elapsed / durationMs);
+      setProgress(ratio);
+
+      if (ratio >= 1) {
+        confirmedRef.current = true;
+        setCompleted(true);
+        stopHold(false);
+        window.setTimeout(() => {
+          onConfirm();
+        }, 120);
+        return;
+      }
+
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+  }, [disabled, durationMs, holding, onConfirm, stopHold]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onPointerDown={(e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        startHold();
+      }}
+      onPointerUp={() => stopHold(true)}
+      onPointerLeave={() => stopHold(true)}
+      onPointerCancel={() => stopHold(true)}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          startHold();
+        }
+      }}
+      onKeyUp={(e) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          stopHold(true);
+        }
+      }}
+      onBlur={() => stopHold(true)}
+      aria-label={`Tahan tombol ${label} selama ${(durationMs / 1000).toFixed(1)} detik untuk mengonfirmasi`}
+      className={`relative inline-flex min-h-[44px] min-w-[96px] select-none touch-none items-center justify-center overflow-hidden rounded-[6px] border border-teal bg-teal/90 px-6 text-sm font-bold text-white transition-transform duration-150 ease-out hover:bg-teal disabled:cursor-not-allowed disabled:opacity-50 ${
+        holding ? 'scale-[0.98] ring-2 ring-teal/35 ring-offset-1' : ''
+      } ${completed ? 'bg-ok-text border-ok-text' : ''}`}
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 origin-left bg-teal-deep"
+        style={{
+          transform: `scaleX(${progress})`,
+          transition: holding ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] origin-left bg-[#8EE3C8]"
+        style={{
+          transform: `scaleX(${progress})`,
+          transition: holding ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      />
+      <span className="relative z-10 inline-flex items-center gap-1.5">
+        {completed ? <IconCheck className="h-4 w-4" /> : null}
+        <span>{label}</span>
+      </span>
+    </button>
   );
 };
 

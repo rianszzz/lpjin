@@ -3,8 +3,17 @@ import { useNavigate, useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { buildMailtoLink, buildWhatsAppLink, formatRupiah } from '../lib/format';
-import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
-import { IconCheck, IconLock } from '../components/Icons';
+import { Modal, StatePanel } from '../components/Primitives';
+import {
+  IconAlert,
+  IconCheck,
+  IconCheckCircle,
+  IconClock,
+  IconEdit,
+  IconInfo,
+  IconLock,
+  IconXCircle,
+} from '../components/Icons';
 import { useToast } from '../components/Toast';
 import type { Klarifikasi, Temuan } from '../lib/types';
 
@@ -175,12 +184,19 @@ export const Gerbang2Page: React.FC = () => {
           {ambiguousTx.map((tx) => (
             <div
               key={tx.id}
-              className="flex flex-col justify-between gap-4 rounded-[8px] border border-amber/30 bg-amber-tint/40 p-4 sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-[8px] border border-danger/25 bg-surface p-4 sm:flex-row sm:items-center"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    title="Pos RAB ambigu, perlu dipilih bendahara"
+                    aria-label="Pos RAB ambigu"
+                    className="inline-flex items-center text-danger"
+                  >
+                    <IconAlert className="h-4 w-4 shrink-0" />
+                  </span>
                   <span className="text-xs font-bold text-ink tabular-nums">{tx.kode_bukti}</span>
-                  <StatusBadge tone="amber" label="Pos Ambigu" icon="alert" />
+                  <span className="text-ink-muted" aria-hidden="true">·</span>
                   <span className="text-xs font-bold text-ink tabular-nums">{formatRupiah(tx.total_nominal)}</span>
                 </div>
                 <p className="mt-1 text-sm font-semibold text-ink">{tx.uraian}</p>
@@ -231,69 +247,97 @@ export const Gerbang2Page: React.FC = () => {
       {(filter === 'semua' || filter === 'kritis' || filter === 'peringatan') && visibleTemuan.length > 0 && (
         <section className="mt-6 space-y-3">
           <h2 className="text-base font-bold text-ink">Daftar Temuan Kepatuhan</h2>
-          {visibleTemuan.map((tm) => (
-            <div key={tm.id} className="rounded-[8px] border border-border-subtle bg-surface p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-xs font-semibold text-ink-secondary tabular-nums">
-                    {tm.kode_bukti} · Aturan {tm.kode_aturan}
+          {visibleTemuan.map((tm) => {
+            const severityTitle =
+              tm.keparahan === 'kritis' ? 'Kritis' : tm.keparahan === 'peringatan' ? 'Peringatan' : 'Informasi';
+            const decisionTitle = decisionLabel(tm.status_gerbang_2);
+
+            return (
+              <div key={tm.id} className="rounded-[8px] border border-border-subtle bg-surface p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      title={severityTitle}
+                      aria-label={severityTitle}
+                      className={`inline-flex items-center ${
+                        tm.keparahan === 'info' ? 'text-info-text' : 'text-danger'
+                      }`}
+                    >
+                      {tm.keparahan === 'info' ? (
+                        <IconInfo className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <IconAlert className="h-4 w-4 shrink-0" />
+                      )}
+                    </span>
+                    <span className="text-xs font-semibold text-ink-secondary tabular-nums">
+                      {tm.kode_bukti} · Aturan {tm.kode_aturan}
+                    </span>
+                  </div>
+
+                  <span
+                    title={decisionTitle}
+                    aria-label={decisionTitle}
+                    className={`inline-flex items-center ${
+                      tm.status_gerbang_2 === 'diterima'
+                        ? 'text-ok-text'
+                        : tm.status_gerbang_2 === 'ditolak'
+                          ? 'text-danger'
+                          : tm.status_gerbang_2 === 'dikoreksi'
+                            ? 'text-teal'
+                            : 'text-ink-muted'
+                    }`}
+                  >
+                    {tm.status_gerbang_2 === 'diterima' && <IconCheckCircle className="h-4 w-4 shrink-0" />}
+                    {tm.status_gerbang_2 === 'ditolak' && <IconXCircle className="h-4 w-4 shrink-0" />}
+                    {tm.status_gerbang_2 === 'dikoreksi' && <IconEdit className="h-4 w-4 shrink-0" />}
+                    {tm.status_gerbang_2 === 'menunggu' && <IconClock className="h-4 w-4 shrink-0" />}
                   </span>
-                  <StatusBadge
-                    tone={tm.keparahan === 'kritis' ? 'danger' : tm.keparahan === 'peringatan' ? 'amber' : 'info'}
-                    label={tm.keparahan === 'kritis' ? 'Kritis' : tm.keparahan === 'peringatan' ? 'Peringatan' : 'Info'}
-                    icon="alert"
-                  />
                 </div>
-                <StatusBadge
-                  tone={tm.status_gerbang_2 === 'menunggu' ? 'neutral' : 'ok'}
-                  label={decisionLabel(tm.status_gerbang_2)}
-                  icon={tm.status_gerbang_2 === 'menunggu' ? 'none' : 'ok'}
-                />
+
+                <p className="mt-3 text-sm font-semibold text-ink">{tm.penjelasan}</p>
+                <p className="mt-1 text-xs text-ink-secondary">Saran: {tm.saran_tindak_lanjut}</p>
+                {tm.alasan_keputusan && (
+                  <p className="mt-2 rounded-[6px] bg-surface-subtle px-3 py-2 text-xs text-ink">
+                    <strong>Alasan bendahara:</strong> {tm.alasan_keputusan}
+                  </p>
+                )}
+
+                {isBendahara && !isFinal && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const err = decideTemuan(tm.id, 'diterima');
+                        if (err) toast.error(err);
+                        else toast.success(`Temuan ${tm.kode_aturan} (${tm.kode_bukti}) diterima.`);
+                      }}
+                      className="min-h-[44px] rounded-[6px] bg-teal px-4 text-xs font-bold text-white hover:bg-teal-deep"
+                    >
+                      Terima Temuan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRejectModalId(tm.id);
+                        setRejectReason('');
+                        setRejectErr(null);
+                      }}
+                      className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
+                    >
+                      Tolak (Wajib Alasan)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/kegiatan/${activeKegiatan.id}/gerbang-1?bukti=${tm.kode_bukti}`)}
+                      className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle"
+                    >
+                      Koreksi Data
+                    </button>
+                  </div>
+                )}
               </div>
-
-              <p className="mt-3 text-sm font-semibold text-ink">{tm.penjelasan}</p>
-              <p className="mt-1 text-xs text-ink-secondary">Saran: {tm.saran_tindak_lanjut}</p>
-              {tm.alasan_keputusan && (
-                <p className="mt-2 rounded-[6px] bg-surface-subtle px-3 py-2 text-xs text-ink">
-                  <strong>Alasan bendahara:</strong> {tm.alasan_keputusan}
-                </p>
-              )}
-
-              {isBendahara && !isFinal && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const err = decideTemuan(tm.id, 'diterima');
-                      if (err) toast.error(err);
-                      else toast.success(`Temuan ${tm.kode_aturan} (${tm.kode_bukti}) diterima.`);
-                    }}
-                    className="min-h-[44px] rounded-[6px] bg-teal px-4 text-xs font-bold text-white hover:bg-teal-deep"
-                  >
-                    Terima Temuan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRejectModalId(tm.id);
-                      setRejectReason('');
-                      setRejectErr(null);
-                    }}
-                    className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
-                  >
-                    Tolak (Wajib Alasan)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/kegiatan/${activeKegiatan.id}/gerbang-1?bukti=${tm.kode_bukti}`)}
-                    className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle"
-                  >
-                    Koreksi Data
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
 
@@ -309,18 +353,20 @@ export const Gerbang2Page: React.FC = () => {
 
             return (
               <div key={kl.id} className="rounded-[8px] border border-border-subtle bg-surface p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-ink">{kl.subjek_email}</h3>
                     <p className="text-xs text-ink-muted">
                       Tujuan: {kl.nama_panitia || 'Panitia'} ({kl.kontak_wa || '-'})
                     </p>
                   </div>
-                  <StatusBadge
-                    tone={locked ? 'amber' : 'ok'}
-                    label={klarifikasiStatusLabel(kl.status)}
-                    icon={locked ? 'lock' : 'ok'}
-                  />
+                  <span
+                    title={klarifikasiStatusLabel(kl.status)}
+                    aria-label={klarifikasiStatusLabel(kl.status)}
+                    className={`inline-flex items-center ${locked ? 'text-danger' : 'text-ok-text'}`}
+                  >
+                    {locked ? <IconLock className="h-4 w-4 shrink-0" /> : <IconCheckCircle className="h-4 w-4 shrink-0" />}
+                  </span>
                 </div>
 
                 <p className="mt-3 whitespace-pre-line rounded-[6px] border border-border-subtle bg-canvas p-3.5 text-sm leading-relaxed text-ink">
@@ -417,7 +463,7 @@ export const Gerbang2Page: React.FC = () => {
       <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center">
         <div className="text-sm text-ink">
           {kritisPending > 0 || ambiguousTx.length > 0 ? (
-            <span className="font-semibold text-amber-text">
+            <span className="font-semibold text-danger-text">
               Gerbang 2 terkunci: {kritisPending} temuan kritis menunggu, {ambiguousTx.length} Pos RAB ambigu.
             </span>
           ) : (

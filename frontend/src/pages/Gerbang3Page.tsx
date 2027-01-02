@@ -3,8 +3,8 @@ import { useNavigate, useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatRupiah, formatTimeWIB } from '../lib/format';
-import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
-import { IconCheck, IconDocument, IconDownload, IconLock } from '../components/Icons';
+import { HoldConfirmButton, Modal, StatePanel } from '../components/Primitives';
+import { IconCheck, IconCheckCircle, IconDocument, IconDownload, IconLock } from '../components/Icons';
 import { useToast } from '../components/Toast';
 
 function escapeHtml(raw: string): string {
@@ -187,11 +187,17 @@ export const Gerbang3Page: React.FC = () => {
           </p>
         </div>
         {latestVersion > 0 && (
-          <StatusBadge
-            tone={isFinal ? 'ok' : 'amber'}
-            label={isFinal ? `Final v${latestVersion} (Terkunci)` : `Draf v${latestVersion}`}
-            icon={isFinal ? 'ok' : 'lock'}
-          />
+          <div
+            title={isFinal ? `Dokumen Final v${latestVersion} (Terkunci)` : `Draf v${latestVersion}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary tabular-nums"
+          >
+            {isFinal ? (
+              <IconCheckCircle className="h-4 w-4 shrink-0 text-ok-text" />
+            ) : (
+              <IconLock className="h-4 w-4 shrink-0 text-ink-muted" />
+            )}
+            <span>v{latestVersion}</span>
+          </div>
         )}
       </div>
 
@@ -284,26 +290,29 @@ export const Gerbang3Page: React.FC = () => {
 
             {/* Panel Kanan: Pratinjau Draf LPJ */}
             <section className="rounded-[8px] border border-border-subtle bg-surface p-5 lg:col-span-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
-                <div>
-                  <h2 className="text-base font-bold text-ink">
-                    {isFinal ? 'Dokumen LPJ Final (.doc)' : 'Pratinjau Draf LPJ (.doc)'}
-                  </h2>
-                  <p className="text-xs text-ink-muted">Templat standar ormawa (Sampul, BAB I s.d. IV, Pengesahan, Lampiran)</p>
+              <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <IconDocument className="h-5 w-5 shrink-0 text-teal" />
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <h2 className="truncate text-base font-bold text-ink">
+                        {isFinal ? 'Dokumen LPJ Final (.doc)' : 'Pratinjau Draf LPJ (.doc)'}
+                      </h2>
+                      <span className="shrink-0 text-xs font-medium text-ink-muted tabular-nums">v{latestVersion}</span>
+                    </div>
+                    <p className="text-xs text-ink-muted">Sampul, BAB I s.d. IV, Pengesahan, Lampiran</p>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={isFinal ? 'ok' : 'info'} label={`v${latestVersion}`} />
-                  {canDownload && (
-                    <button
-                      type="button"
-                      onClick={exportDemoDoc}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
-                    >
-                      <IconDownload className="h-3.5 w-3.5" />
-                      <span>{isFinal ? 'Unduh LPJ Final (.doc)' : 'Unduh Draf LPJ (.doc)'}</span>
-                    </button>
-                  )}
-                </div>
+                {canDownload && (
+                  <button
+                    type="button"
+                    onClick={exportDemoDoc}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
+                  >
+                    <IconDownload className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isFinal ? 'Unduh Final' : `Unduh Draf v${latestVersion}`}</span>
+                  </button>
+                )}
               </div>
 
               <article className="mt-4 space-y-3 rounded-[6px] border border-border-subtle bg-canvas p-4 text-sm leading-relaxed text-ink">
@@ -327,18 +336,24 @@ export const Gerbang3Page: React.FC = () => {
 
                 <div>
                   <h4 className="font-bold text-teal">BAB IV: Lembar Pengesahan</h4>
-                  <div className="mt-2 grid grid-cols-1 gap-2 text-center text-xs sm:grid-cols-3">
-                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
+                  <div className="mt-3 grid grid-cols-1 gap-5 border-t border-border-subtle pt-4 text-center text-xs sm:grid-cols-3">
+                    <div>
                       <div className="text-ink-muted">Ketua Pelaksana</div>
-                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_ketua || '-'}</div>
+                      <div className="mx-auto mt-7 w-32 border-b border-border-subtle pb-1 font-bold text-ink">
+                        {activeKegiatan.nama_ketua || '-'}
+                      </div>
                     </div>
-                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
+                    <div>
                       <div className="text-ink-muted">Bendahara</div>
-                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_bendahara || '-'}</div>
+                      <div className="mx-auto mt-7 w-32 border-b border-border-subtle pb-1 font-bold text-ink">
+                        {activeKegiatan.nama_bendahara || '-'}
+                      </div>
                     </div>
-                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
+                    <div>
                       <div className="text-ink-muted">Pembina</div>
-                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_pembina || '-'}</div>
+                      <div className="mx-auto mt-7 w-32 border-b border-border-subtle pb-1 font-bold text-ink">
+                        {activeKegiatan.nama_pembina || '-'}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -369,7 +384,7 @@ export const Gerbang3Page: React.FC = () => {
                         <p className="mt-0.5 text-ink-secondary">Catatan: {ver.catatan_revisi}</p>
                       )}
                     </div>
-                    <StatusBadge tone="neutral" label="Digantikan" />
+                    <span className="text-xs font-medium text-ink-muted">Digantikan</span>
                   </li>
                 ))}
               </ul>
@@ -415,9 +430,17 @@ export const Gerbang3Page: React.FC = () => {
       )}
 
       {/* Modal Konfirmasi Finalisasi */}
-      <Modal open={openConfirmFinal} title="Konfirmasi Finalisasi LPJ" onClose={() => setOpenConfirmFinal(false)}>
+      <Modal
+        open={openConfirmFinal}
+        title="Konfirmasi Finalisasi LPJ"
+        onClose={() => setOpenConfirmFinal(false)}
+        hideCloseButton
+      >
         <p className="text-sm text-ink-secondary">
           Finalisasi akan mengunci seluruh data kegiatan, transaksi, dan dokumen v{latestVersion} secara permanen sehingga tidak dapat diubah lagi. Peninjau juga dapat langsung mengunduh dokumen final setelah tahap ini.
+        </p>
+        <p className="mt-3 text-xs font-medium text-ink-muted">
+          Tahan tombol <strong className="text-ink">Ya</strong> selama 1,5 detik untuk mengonfirmasi finalisasi.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -427,9 +450,10 @@ export const Gerbang3Page: React.FC = () => {
           >
             Batal
           </button>
-          <button
-            type="button"
-            onClick={() => {
+          <HoldConfirmButton
+            label="Ya"
+            durationMs={1500}
+            onConfirm={() => {
               const err = decideGate3('setuju', undefined, activeKegiatan?.id);
               if (err) {
                 toast.error(err);
@@ -439,10 +463,7 @@ export const Gerbang3Page: React.FC = () => {
               setNotice(`Dokumen v${latestVersion} resmi dikunci sebagai final dan siap diserahkan.`);
               toast.success('Dokumen LPJ resmi dikunci sebagai final.');
             }}
-            className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
-          >
-            Ya, kunci sebagai final
-          </button>
+          />
         </div>
       </Modal>
 

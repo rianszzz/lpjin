@@ -6,11 +6,10 @@ import {
   IconActivity,
   IconChevronDown,
   IconClose,
+  IconLock,
   IconMenu,
 } from '../components/Icons';
 import { AgentDrawer } from '../features/agent/AgentDrawer';
-import { statusKegiatanLabel } from '../lib/format';
-import { StatusBadge } from '../components/Primitives';
 import { useToast } from '../components/Toast';
 import { usePageMeta } from '../lib/meta';
 
@@ -79,34 +78,39 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   return (
     <div data-ui="true" className="min-h-dvh bg-canvas text-ink">
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
             <Link to="/" aria-label="Beranda LPJin" className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px]">
               <BrandLogo />
             </Link>
-            <span className="hidden text-border-subtle sm:inline" aria-hidden="true">
-              /
-            </span>
+            <span className="h-4 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
             <Link
               to="/kegiatan"
-              className="inline-flex min-h-[44px] max-w-[140px] items-center truncate rounded-[6px] border border-border-subtle bg-surface-subtle px-2.5 text-xs font-semibold text-ink hover:bg-teal-tint hover:text-teal-deep sm:max-w-none"
+              className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ink transition-colors hover:text-teal"
             >
-              <span className="truncate">{activeOrg.singkatan || activeOrg.nama}</span>
+              {activeOrg.singkatan || activeOrg.nama}
             </Link>
             {session?.mode === 'demo' && (
-              <span className="hidden shrink-0 items-center rounded-[6px] bg-amber-tint px-2 py-1 text-xs font-semibold text-amber-text sm:inline-flex">
-                Mode Demo
+              <span
+                role="status"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] border border-border-subtle bg-canvas px-2 py-0.5 text-xs font-medium text-ink-secondary"
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                <span>Mode Demo</span>
               </span>
             )}
             {showStepper && activeKegiatan && (
-              <span className="hidden max-w-xs truncate text-sm font-semibold text-ink lg:inline">
-                {activeKegiatan.nama}
-              </span>
+              <>
+                <span className="hidden h-4 w-px shrink-0 bg-border-subtle lg:inline-block" aria-hidden="true" />
+                <span className="hidden max-w-xs truncate text-sm font-medium text-ink-secondary lg:inline">
+                  {activeKegiatan.nama}
+                </span>
+              </>
             )}
           </div>
 
           {/* Desktop header actions */}
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden shrink-0 items-center gap-2 md:flex">
             {session?.mode === 'demo' && (
               <div
                 role="group"
@@ -179,22 +183,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           >
             <div className="space-y-3">
               {showStepper && activeKegiatan && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-surface-subtle px-3 py-2">
-                  <span className="truncate text-sm font-semibold text-ink">{activeKegiatan.nama}</span>
-                  {session?.mode === 'demo' && (
-                    <span className="inline-flex shrink-0 items-center rounded-[6px] bg-amber-tint px-2 py-0.5 text-xs font-semibold text-amber-text">
-                      Mode Demo
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {!showStepper && session?.mode === 'demo' && (
-                <div className="flex items-center justify-between rounded-[8px] bg-surface-subtle px-3 py-2">
-                  <span className="text-xs font-semibold text-ink-secondary">Lingkungan simulasi</span>
-                  <span className="inline-flex items-center rounded-[6px] bg-amber-tint px-2 py-0.5 text-xs font-semibold text-amber-text">
-                    Mode Demo
-                  </span>
+                <div className="rounded-[6px] bg-surface-subtle px-3 py-2 text-sm font-semibold text-ink">
+                  {activeKegiatan.nama}
                 </div>
               )}
 
@@ -290,12 +280,12 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
               {mobileStepsOpen && (
                 <div id="mobile-stepper-list" className="mt-2 space-y-1 rounded-[8px] border border-border-subtle bg-surface p-2">
-                  <div className="px-2 py-1">
-                    <StatusBadge
-                      tone={activeKegiatan.status === 'finalized' ? 'ok' : 'teal'}
-                      label={statusKegiatanLabel(activeKegiatan.status)}
-                    />
-                  </div>
+                  {activeKegiatan.status === 'finalized' && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ok-text">
+                      <IconLock className="h-3.5 w-3.5 shrink-0" />
+                      <span>Final (Terkunci)</span>
+                    </div>
+                  )}
                   <ol className="space-y-1">
                     {steps.map((s) => (
                       <li key={s.to}>
@@ -341,12 +331,12 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   </li>
                 ))}
               </ol>
-              <div className="hidden shrink-0 lg:block">
-                <StatusBadge
-                  tone={activeKegiatan.status === 'finalized' ? 'ok' : 'teal'}
-                  label={statusKegiatanLabel(activeKegiatan.status)}
-                />
-              </div>
+              {activeKegiatan.status === 'finalized' && (
+                <div className="hidden shrink-0 items-center gap-1.5 text-xs font-semibold text-ok-text lg:inline-flex">
+                  <IconLock className="h-3.5 w-3.5 shrink-0" />
+                  <span>Final (Terkunci)</span>
+                </div>
+              )}
             </div>
           </nav>
         )}

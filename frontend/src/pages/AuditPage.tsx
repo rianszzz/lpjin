@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatTimeWIB } from '../lib/format';
-import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
+import { Modal, StatePanel } from '../components/Primitives';
 import type { JejakAudit } from '../lib/types';
 
 function aktorTipeLabel(tipe: JejakAudit['aktor_tipe']): string {
@@ -23,6 +23,18 @@ function kategoriLabel(kategori: JejakAudit['kategori']): string {
     gerbang: 'Gerbang',
     klarifikasi: 'Klarifikasi',
     dokumen: 'Dokumen',
+  };
+  return map[kategori];
+}
+
+function kategoriDotClass(kategori: JejakAudit['kategori']): string {
+  const map: Record<JejakAudit['kategori'], string> = {
+    tool_call: 'bg-ink-muted',
+    aturan: 'bg-ink-secondary',
+    koreksi: 'bg-amber',
+    gerbang: 'bg-teal',
+    klarifikasi: 'bg-info-text',
+    dokumen: 'bg-ok-text',
   };
   return map[kategori];
 }
@@ -134,10 +146,10 @@ export const AuditPage: React.FC = () => {
                 <article key={a.id} className="rounded-[8px] border border-border-subtle bg-surface p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-ink-muted tabular-nums">{formatTimeWIB(a.created_at)}</span>
-                    <StatusBadge
-                      tone={a.kategori === 'gerbang' ? 'teal' : a.kategori === 'koreksi' ? 'amber' : 'neutral'}
-                      label={kategoriLabel(a.kategori)}
-                    />
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-ink-secondary">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${kategoriDotClass(a.kategori)}`} aria-hidden="true" />
+                      <span>{kategoriLabel(a.kategori)}</span>
+                    </span>
                   </div>
                   <div className="mt-2">
                     <div className="text-sm font-semibold text-ink">{a.aktor_label}</div>
@@ -181,11 +193,11 @@ export const AuditPage: React.FC = () => {
                         <div className="font-semibold text-ink">{a.aktor_label}</div>
                         <div className="text-xs text-ink-muted">{aktorTipeLabel(a.aktor_tipe)}</div>
                       </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge
-                          tone={a.kategori === 'gerbang' ? 'teal' : a.kategori === 'koreksi' ? 'amber' : 'neutral'}
-                          label={kategoriLabel(a.kategori)}
-                        />
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary">
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${kategoriDotClass(a.kategori)}`} aria-hidden="true" />
+                          <span>{kategoriLabel(a.kategori)}</span>
+                        </span>
                       </td>
                       <td className="px-4 py-3 text-ink">{a.ringkasan}</td>
                       <td className="px-4 py-3 text-right">
