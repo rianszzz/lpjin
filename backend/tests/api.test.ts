@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { SignJWT } from "jose";
-import { createApp } from "../src/app";
+import { createApp } from "../src/router";
 import type { Config } from "../src/config";
 
 const testConfig: Config = {

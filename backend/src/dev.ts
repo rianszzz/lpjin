@@ -1,4 +1,4 @@
-import { createApp } from "./app";
+import { createApp } from "./router";
 import { loadConfig } from "./config";
 
 const cfg = loadConfig();

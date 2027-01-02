@@ -1,4 +1,4 @@
-import { createApp } from "./app";
+import { createApp } from "./router";
 
 // Entry point Vercel Bun Runtime (tanpa .listen(); Vercel menangani routing serverless secara native)
 const app = createApp();
