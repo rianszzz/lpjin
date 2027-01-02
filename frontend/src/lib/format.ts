@@ -31,12 +31,15 @@ export function buildWhatsAppLink(kontakWA: string | null | undefined, pesan: st
   return `https://wa.me/${normalized}?text=${encodeURIComponent(pesan)}`;
 }
 
+const EMAIL_RE = /^[^\s@,;<>()[\]\\]+@[^\s@,;<>()[\]\\]+\.[^\s@,;<>()[\]\\]{2,}$/;
+
 /**
  * SEC-13: Full encodeURIComponent pada parameter subjek & isi email.
  */
 export function buildMailtoLink(email: string | null | undefined, subjek: string, pesan: string): string | null {
-  if (!email || !email.includes('@')) return null;
-  return `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(subjek)}&body=${encodeURIComponent(pesan)}`;
+  const trimmed = email?.trim();
+  if (!trimmed || !EMAIL_RE.test(trimmed)) return null;
+  return `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent(subjek)}&body=${encodeURIComponent(pesan)}`;
 }
 
 export function statusKegiatanLabel(status: string): string {

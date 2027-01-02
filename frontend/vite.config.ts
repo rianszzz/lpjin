@@ -9,39 +9,47 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'hero-campus.jpg'],
+      includeAssets: ['favicon.svg', 'hero-campus-sm.webp', 'hero-campus.webp'],
       manifest: {
-        name: 'LPJin: Pemeriksaan Kepatuhan & Penyusunan LPJ',
+        name: 'LPJin: Dari nota panitia ke laporan akhir',
         short_name: 'LPJin',
-        description: 'Cocokkan bukti belanja dengan RAB hingga harga satuan dan susun buku kas serta LPJ dengan 3 gerbang persetujuan bendahara.',
+        description: 'Cocokkan bukti belanja panitia dengan RAB hingga harga satuan dan susun buku kas serta LPJ dengan persetujuan bendahara.',
         theme_color: '#0F5C4D',
-        background_color: '#FAF9F6',
+        background_color: '#F7F7F5',
         display: 'standalone',
+        lang: 'id',
         start_url: '/',
         icons: [
           {
-            src: 'favicon.svg',
-            sizes: '192x192 512x512',
+            src: '/favicon.svg',
+            sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
           },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/],
       },
     }),
   ],
+  build: {
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/@supabase')) return 'supabase';
+          if (id.includes('node_modules/react-router')) return 'router';
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) return 'react-vendor';
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      '/healthz': {
         target: 'http://localhost:8080',
         changeOrigin: true,
       },

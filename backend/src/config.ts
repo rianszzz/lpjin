@@ -12,19 +12,41 @@ export interface Config {
   ocrWorkerConcurrency: number;
 }
 
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const h = new URL(origin).hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+  } catch {
+    const lower = origin.toLowerCase();
+    return lower.includes("localhost") || lower.includes("127.0.0.1");
+  }
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const port = Number.parseInt(env.PORT || "8080", 10);
   const concurrency = Number.parseInt(env.OCR_WORKER_CONCURRENCY || "4", 10);
-  const originsRaw =
-    env.ALLOWED_ORIGINS || "https://lpjin-app.pages.dev,http://localhost:5173";
+  const appEnv =
+    env.APP_ENV ||
+    (env.VERCEL_ENV === "production" || env.NODE_ENV === "production"
+      ? "production"
+      : "development");
+  const defaultOrigins =
+    appEnv === "production"
+      ? "https://lpjin-app.pages.dev"
+      : "https://lpjin-app.pages.dev,http://localhost:5173";
+  const originsRaw = env.ALLOWED_ORIGINS || defaultOrigins;
   const allowedOrigins = originsRaw
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
+    .filter((o) => {
+      if (!o || o === "*") return false;
+      if (appEnv === "production" && isLocalOrigin(o)) return false;
+      return true;
+    });
 
   return {
     port: Number.isFinite(port) && port > 0 ? port : 8080,
-    appEnv: env.APP_ENV || "development",
+    appEnv,
     databaseUrl: (env.DATABASE_URL || "").trim(),
     supabaseUrl: (env.SUPABASE_URL || "").trim().replace(/\/+$/, ""),
     supabaseServiceRoleKey: (env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),

@@ -37,7 +37,8 @@ export class SupabaseStorage implements StorageClient {
     });
     if (!resp.ok) {
       const txt = await resp.text().catch(() => "");
-      throw new Error(`storage upload gagal (HTTP ${resp.status}): ${txt.slice(0, 300)}`);
+      console.error(`[storage] upload failed (HTTP ${resp.status}):`, txt.slice(0, 300));
+      throw new Error("Gagal mengunggah berkas ke penyimpanan.");
     }
   }
 
@@ -58,10 +59,14 @@ export class SupabaseStorage implements StorageClient {
     });
     if (!resp.ok) {
       const txt = await resp.text().catch(() => "");
-      throw new Error(`gagal membuat signed URL (HTTP ${resp.status}): ${txt.slice(0, 300)}`);
+      console.error(`[storage] createSignedUrl failed (HTTP ${resp.status}):`, txt.slice(0, 300));
+      throw new Error("Gagal membuat tautan berkas.");
     }
     const out = (await resp.json()) as { signedURL?: string };
-    if (!out.signedURL) throw new Error("respons signed URL tidak valid");
+    if (!out.signedURL) {
+      console.error("[storage] createSignedUrl missing signedURL field");
+      throw new Error("Gagal membuat tautan berkas.");
+    }
     if (out.signedURL.startsWith("http")) return out.signedURL;
     return `${this.baseUrl}/storage/v1${out.signedURL}`;
   }

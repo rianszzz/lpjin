@@ -42,7 +42,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:max-w-md"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:top-4 sm:right-6 sm:items-end sm:max-w-md"
       >
         {items.map((item) => {
           const styleMap: Record<ToastKind, string> = {
@@ -54,7 +54,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             <div
               key={item.id}
               role={item.kind === 'error' ? 'alert' : 'status'}
-              className={`pointer-events-auto flex w-full items-center justify-between gap-3 rounded-[8px] border px-4 py-3 text-sm font-medium shadow-lg ${styleMap[item.kind]}`} /* taste-skill-ignore */
+              className={`pointer-events-auto flex w-full items-center justify-between gap-3 rounded-[8px] border px-3.5 py-2.5 text-sm font-medium shadow-lg ${styleMap[item.kind]}`} /* taste-skill-ignore */
             >
               <span className="flex items-center gap-2.5">
                 {item.kind === 'success' && <IconCheck className="h-4 w-4 shrink-0" />}

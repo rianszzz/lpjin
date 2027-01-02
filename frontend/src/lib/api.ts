@@ -61,6 +61,15 @@ export async function apiFetch<T>(
   return json.data as T;
 }
 
+const SSE_EVENT_NAMES = new Set([
+  'run.started',
+  'tool.started',
+  'tool.completed',
+  'tool.failed',
+  'gate.waiting',
+  'run.completed',
+]);
+
 export function subscribeAgentRunEvents(
   runId: string,
   token: string,
@@ -69,48 +78,89 @@ export function subscribeAgentRunEvents(
 ): () => void {
   let closed = false;
   let pollTimer: number | null = null;
-  const url = `${API_BASE}/agent/runs/${encodeURIComponent(runId)}/events?access_token=${encodeURIComponent(token)}`;
-  const es = new EventSource(url);
+  const controller = new AbortController();
+  const url = `${API_BASE}/agent/runs/${encodeURIComponent(runId)}/events`;
 
-  const eventNames = ['run.started', 'tool.started', 'tool.completed', 'tool.failed', 'gate.waiting', 'run.completed'];
-  for (const name of eventNames) {
-    es.addEventListener(name, (ev) => {
-      try {
-        onEvent(name, JSON.parse((ev as MessageEvent).data));
-      } catch {
-        // ignore malformed chunk
-      }
-    });
-  }
-
-  es.onerror = () => {
+  const startPolling = () => {
     if (closed) return;
     onFallbackChange?.(true);
-    if (pollTimer === null) {
-      pollTimer = window.setInterval(async () => {
-        try {
-          const data = await apiFetch<{ sesi: { status: string; tahap_aktif?: string } }>(`/agent/runs/${runId}`, { token });
-          if (data.sesi.status === 'waiting_gate' || data.sesi.status === 'completed') {
-            onEvent('gate.waiting', { status_kegiatan: data.sesi.tahap_aktif });
-          }
-        } catch {
-          // keep polling gently every 3s
+    if (pollTimer !== null) return;
+    pollTimer = window.setInterval(async () => {
+      try {
+        const data = await apiFetch<{ sesi: { status: string; tahap_aktif?: string } }>(
+          `/agent/runs/${encodeURIComponent(runId)}`,
+          { token },
+        );
+        if (data.sesi.status === 'waiting_gate' || data.sesi.status === 'completed') {
+          onEvent('gate.waiting', { status_kegiatan: data.sesi.tahap_aktif });
         }
-      }, 3000);
+      } catch {
+        // keep polling gently every 3s
+      }
+    }, 3000);
+  };
+
+  const dispatchBlock = (block: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of block.split(/\r?\n/)) {
+      if (!rawLine || rawLine.startsWith(':')) continue;
+      if (rawLine.startsWith('event:')) {
+        eventName = rawLine.slice(6).trim();
+      } else if (rawLine.startsWith('data:')) {
+        dataLines.push(rawLine.slice(5).trimStart());
+      }
+    }
+    if (!SSE_EVENT_NAMES.has(eventName) || dataLines.length === 0) return;
+    try {
+      onEvent(eventName, JSON.parse(dataLines.join('\n')) as Record<string, unknown>);
+    } catch {
+      // ignore malformed chunk
     }
   };
 
-  es.onopen = () => {
-    onFallbackChange?.(false);
-    if (pollTimer !== null) {
-      window.clearInterval(pollTimer);
-      pollTimer = null;
+  void (async () => {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        startPolling();
+        return;
+      }
+      onFallbackChange?.(false);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!closed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split(/\r?\n\r?\n/);
+        buffer = parts.pop() ?? '';
+        for (const part of parts) {
+          if (part.trim()) dispatchBlock(part);
+        }
+      }
+      if (!closed && buffer.trim()) {
+        dispatchBlock(buffer);
+      }
+      if (!closed) {
+        startPolling();
+      }
+    } catch {
+      if (!closed) startPolling();
     }
-  };
+  })();
 
   return () => {
     closed = true;
-    es.close();
+    controller.abort();
     if (pollTimer !== null) {
       window.clearInterval(pollTimer);
     }

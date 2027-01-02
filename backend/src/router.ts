@@ -32,8 +32,19 @@ class MemoryRateLimiter {
 
   allow(key: string): boolean {
     const now = Date.now();
+    if (this.buckets.size >= 2000) {
+      for (const [k, v] of this.buckets) {
+        if (now > v.resetAt) this.buckets.delete(k);
+      }
+      while (this.buckets.size >= 5000) {
+        const oldest = this.buckets.keys().next().value;
+        if (oldest === undefined) break;
+        this.buckets.delete(oldest);
+      }
+    }
     const b = this.buckets.get(key);
     if (!b || now > b.resetAt) {
+      if (b) this.buckets.delete(key);
       this.buckets.set(key, { count: 1, resetAt: now + this.windowMs });
       return true;
     }
@@ -43,24 +54,53 @@ class MemoryRateLimiter {
   }
 }
 
+function getClientIp(req: Request): string {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  return realIp || "unknown";
+}
+
 function applySecurityHeaders(
-  headers: Record<string, string | number>,
+  headers: Record<string, string | number> | Headers,
   req: Request,
   allowedOrigins: Set<string>,
+  isProd: boolean,
 ) {
-  headers["x-content-type-options"] = "nosniff";
-  headers["referrer-policy"] = "no-referrer";
-  headers["x-frame-options"] = "DENY";
-  headers["content-security-policy"] =
-    "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:;";
+  const setHdr = (k: string, v: string) => {
+    if (headers instanceof Headers) {
+      headers.set(k, v);
+    } else {
+      headers[k] = v;
+    }
+  };
+
+  setHdr("x-content-type-options", "nosniff");
+  setHdr("referrer-policy", "no-referrer");
+  setHdr("x-frame-options", "DENY");
+  setHdr("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  setHdr("x-permitted-cross-domain-policies", "none");
+  setHdr(
+    "content-security-policy",
+    "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:;",
+  );
+  if (isProd) {
+    setHdr("strict-transport-security", "max-age=31536000; includeSubDomains");
+  }
+  if (new URL(req.url).pathname.startsWith("/api/v1")) {
+    setHdr("cache-control", "no-store, private");
+  }
 
   const origin = (req.headers.get("origin") ?? "").replace(/\/+$/, "");
-  if (origin && (allowedOrigins.has(origin) || allowedOrigins.has("*"))) {
-    headers["access-control-allow-origin"] = origin;
-    headers["vary"] = "Origin";
-    headers["access-control-allow-credentials"] = "true";
-    headers["access-control-allow-headers"] = "Authorization, Content-Type, Idempotency-Key";
-    headers["access-control-allow-methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+  if (origin && allowedOrigins.has(origin)) {
+    setHdr("access-control-allow-origin", origin);
+    setHdr("vary", "Origin");
+    setHdr("access-control-allow-credentials", "true");
+    setHdr("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
+    setHdr("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   }
 }
 
@@ -70,8 +110,15 @@ function envelope(data: unknown, reqId: string) {
 
 export function createApp(customConfig?: Config, customService?: Service) {
   const cfg = customConfig ?? loadConfig();
-  const allowedOrigins = new Set(cfg.allowedOrigins);
+  const isProd = cfg.appEnv === "production";
+  const allowedOrigins = new Set(cfg.allowedOrigins.filter((o) => o && o !== "*"));
+  const readyzRL = new MemoryRateLimiter(30, 60_000);
+  const preAuthIpRL = new MemoryRateLimiter(120, 60_000);
   const generalRL = new MemoryRateLimiter(60, 60_000);
+  const expensiveRL = new MemoryRateLimiter(15, 60_000);
+  const enforceExpensiveLimit = (userId: string) => {
+    if (!expensiveRL.allow(`exp:${userId}`)) throw errRateLimited();
+  };
 
   let svc = customService;
   if (!svc) {
@@ -91,7 +138,10 @@ export function createApp(customConfig?: Config, customService?: Service) {
   const api = new Elysia({ prefix: "/api/v1" })
     .resolve(async ({ request }): Promise<{ user: UserContext; requestId: string }> => {
       const requestId = request.headers.get("x-request-id") || randomUUID();
-      const user = await verifySupabaseJWT(request, cfg.supabaseJwtSecret);
+      if (!preAuthIpRL.allow(`ip:${getClientIp(request)}`)) {
+        throw errRateLimited();
+      }
+      const user = await verifySupabaseJWT(request, cfg.supabaseJwtSecret, cfg.supabaseUrl);
       if (!generalRL.allow(`u:${user.userId}`)) {
         throw errRateLimited();
       }
@@ -145,19 +195,19 @@ export function createApp(customConfig?: Config, customService?: Service) {
       ),
     )
 
-    .get("/kegiatan/:id/rab/template", async ({ user, params }) => {
+    .get("/kegiatan/:id/rab/template", async ({ user, params, request }) => {
       await service.authorizeKegiatan(user.userId, params.id, false);
       const raw = await generateRABTemplateXLSX();
-      return new Response(Buffer.from(raw), {
-        status: 200,
-        headers: {
-          "Content-Type":
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition": 'attachment; filename="templat-rab-lpjin.xlsx"',
-        },
+      const headers = new Headers({
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="templat-rab-lpjin.xlsx"',
       });
+      applySecurityHeaders(headers, request, allowedOrigins, isProd);
+      return new Response(Buffer.from(raw), { status: 200, headers });
     })
     .post("/kegiatan/:id/rab/import", async ({ user, params, request, requestId }) => {
+      enforceExpensiveLimit(user.userId);
       const form = await request.formData().catch(() => null);
       if (!form) {
         throw errBadRequest("Unggah file RAB menggunakan multipart/form-data (field: file).");
@@ -198,6 +248,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
     })
 
     .post("/kegiatan/:id/bukti", async ({ user, params, request, requestId, set }) => {
+      enforceExpensiveLimit(user.userId);
       const form = await request.formData().catch(() => null);
       if (!form) {
         throw errBadRequest("Format unggah bukti harus multipart/form-data.");
@@ -260,6 +311,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
     )
 
     .post("/kegiatan/:id/agent/runs", async ({ user, params, body, request, requestId, set }) => {
+      enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { instruksi?: string; mode?: string };
       const sesi = await service.startAgentRun(
         user,
@@ -318,15 +370,11 @@ export function createApp(customConfig?: Config, customService?: Service) {
 
       const headers = new Headers({
         "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
         Connection: "keep-alive",
         "X-Accel-Buffering": "no",
       });
-      const origin = (request.headers.get("origin") ?? "").replace(/\/+$/, "");
-      if (origin && (allowedOrigins.has(origin) || allowedOrigins.has("*"))) {
-        headers.set("Access-Control-Allow-Origin", origin);
-        headers.set("Access-Control-Allow-Credentials", "true");
-      }
+      applySecurityHeaders(headers, request, allowedOrigins, isProd);
+      headers.set("Cache-Control", "no-store, private");
       return new Response(stream, { status: 200, headers });
     })
 
@@ -353,6 +401,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
     })
 
     .post("/kegiatan/:id/gates/1/decide", async ({ user, params, body, request, requestId, set }) => {
+      enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as {
         setujui_otomatis_keyakinan_tinggi?: boolean;
         catatan?: string;
@@ -385,6 +434,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
       );
     })
     .post("/kegiatan/:id/gates/2/decide", async ({ user, params, body, request, requestId, set }) => {
+      enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { keputusan_temuan?: Gate2TemuanDecision[] };
       const res = await service.decideGate2(
         user,
@@ -431,6 +481,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
       ),
     )
     .post("/kegiatan/:id/gates/3/decide", async ({ user, params, body, request, requestId, set }) => {
+      enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { aksi?: string; catatan?: string };
       const res = await service.decideGate3(
         user,
@@ -460,21 +511,25 @@ export function createApp(customConfig?: Config, customService?: Service) {
   const app = new Elysia({ name: "lpjin-api" })
     .derive({ as: "global" }, ({ request, set }) => {
       const requestId = request.headers.get("x-request-id") || randomUUID();
-      applySecurityHeaders(set.headers, request, allowedOrigins);
+      applySecurityHeaders(set.headers, request, allowedOrigins, isProd);
       return { requestId, startedAt: Date.now() };
     })
     .options("/*", ({ request, set }) => {
-      applySecurityHeaders(set.headers, request, allowedOrigins);
+      applySecurityHeaders(set.headers, request, allowedOrigins, isProd);
       set.status = 204;
       return "";
     })
     .onError({ as: "global" }, ({ error, request, set }) => {
-      applySecurityHeaders(set.headers, request, allowedOrigins);
+      applySecurityHeaders(set.headers, request, allowedOrigins, isProd);
       if (error instanceof AppError) {
         set.status = error.httpStatus;
         return { error: error.toJSON() };
       }
-      const errObj = error as { status?: number; message?: string };
+      const errObj = error as { status?: number; code?: string; cause?: { code?: string } };
+      if (errObj.code === "22P02" || errObj.cause?.code === "22P02") {
+        set.status = 400;
+        return { error: { code: "BAD_REQUEST", message: "Format parameter ID tidak valid." } };
+      }
       const status = typeof errObj.status === "number" ? errObj.status : 500;
       set.status = status;
       if (status === 404) {
@@ -486,7 +541,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
           message:
             status >= 500
               ? "Terjadi kesalahan internal pada server."
-              : errObj.message || "Permintaan tidak valid.",
+              : "Permintaan tidak valid.",
         },
       };
     })
@@ -512,7 +567,10 @@ export function createApp(customConfig?: Config, customService?: Service) {
       readiness: "/readyz",
     }))
     .get("/healthz", () => ({ status: "ok" }))
-    .get("/readyz", async ({ set }) => {
+    .get("/readyz", async ({ request, set }) => {
+      if (!readyzRL.allow(`ip:${getClientIp(request)}`)) {
+        throw errRateLimited();
+      }
       try {
         await service.ping();
         return { status: "ready" };

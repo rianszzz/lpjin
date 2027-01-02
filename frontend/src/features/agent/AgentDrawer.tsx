@@ -58,7 +58,7 @@ export const AgentDrawer: React.FC = () => {
       onClick={() => setDrawerOpen(false)}
     >
       <aside
-        className="flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface shadow-xl" /* taste-skill-ignore */
+        className="flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl" /* taste-skill-ignore */
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { usePageMeta } from '../lib/meta';
-import { PublicFooter, PublicHeader } from '../components/PublicLayout';
+import { Breadcrumbs, PublicFooter, PublicHeader } from '../components/PublicLayout';
 import { useToast } from '../components/Toast';
 import { IconArrowLeft, IconCheck, IconCopy, IconLock } from '../components/Icons';
 import { StatusBadge } from '../components/Primitives';
@@ -64,6 +64,14 @@ export const SimulasiRABPage: React.FC = () => {
       <PublicHeader />
 
       <main id="konten-utama" className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-10 sm:px-8 sm:py-14">
+        <Breadcrumbs
+          items={[
+            { label: 'Beranda', to: '/' },
+            { label: 'Skenario', to: '/skenario' },
+            { label: 'Simulasi RAB' },
+          ]}
+        />
+
         <div className="mb-6">
           <Link
             to="/skenario"
@@ -404,6 +412,29 @@ export const SimulasiRABPage: React.FC = () => {
         <p className="mt-6 text-sm text-ink-secondary">
           Data contoh untuk simulasi. Perubahan di sini tidak memengaruhi buku kas kegiatan utama.
         </p>
+
+        <section
+          aria-label="Langkah selanjutnya"
+          className="mt-8 flex flex-col justify-between gap-4 rounded-[8px] border border-border-subtle bg-surface p-5 sm:flex-row sm:items-center sm:px-6"
+        >
+          <p className="text-base font-semibold text-ink">
+            Siap menerapkan pemeriksaan RAB pada kegiatan organisasi Anda?
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/register"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[6px] bg-teal px-5 text-sm font-bold text-white transition-colors hover:bg-teal-deep"
+            >
+              Buat akun untuk mulai menyusun LPJ
+            </Link>
+            <Link
+              to="/skenario"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-border-control bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:bg-surface-subtle"
+            >
+              Lihat skenario lainnya
+            </Link>
+          </div>
+        </section>
       </main>
 
       <PublicFooter />

@@ -1,11 +1,10 @@
 /**
  * Mencegah Excel Formula Injection (SEC-09 / DR-SAN-01).
- * Jika karakter pertama adalah =, +, -, @, \t, atau \r, tambahkan prefix apostrof '.
+ * Menetralkan formula yang diawali =, +, -, @ (termasuk setelah spasi/tab/baris baru) atau control char \t/\r/\n.
  */
 export function sanitizeExcelCell(s: string): string {
   if (!s) return "";
-  const c = s[0];
-  if (c === "=" || c === "+" || c === "-" || c === "@" || c === "\t" || c === "\r") {
+  if (/^[\s\t\r\n]*[=+\-@]|^[\t\r\n]/.test(s)) {
     return `'${s}`;
   }
   return s;

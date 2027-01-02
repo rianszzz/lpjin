@@ -1,6 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { openCookiePreferences } from '../lib/analytics';
 import { BrandLogo, IconClose, IconMail, IconMenu, IconPhone } from './Icons';
+
+export interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
+export const Breadcrumbs: React.FC<{ items: BreadcrumbItem[] }> = ({ items }) => (
+  <nav aria-label="Breadcrumb" className="mb-5 text-sm text-ink-secondary">
+    <ol className="flex flex-wrap items-center gap-2">
+      {items.map((item, idx) => {
+        const isLast = idx === items.length - 1;
+        return (
+          <li key={`${item.label}-${idx}`} className="inline-flex items-center gap-2">
+            {idx > 0 && (
+              <span aria-hidden="true" className="text-ink-secondary/60">
+                /
+              </span>
+            )}
+            {item.to && !isLast ? (
+              <Link
+                to={item.to}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <span
+                aria-current={isLast ? 'page' : undefined}
+                className="font-semibold text-ink"
+              >
+                {item.label}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  </nav>
+);
 
 interface PublicHeaderProps {
   overlay?: boolean;
@@ -152,10 +192,10 @@ export const PublicFooter: React.FC = () => {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#111917] text-white">
+    <footer id="public-footer" className="bg-[#111917] text-white">
       <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-16">
         <div className="grid gap-10 md:grid-cols-12">
-          <div className="md:col-span-5">
+          <div className="md:col-span-4">
             <Link to="/" aria-label="Beranda LPJin" className="focus-on-dark inline-flex min-h-[44px] items-center rounded-[6px]">
               <BrandLogo light />
             </Link>
@@ -164,7 +204,7 @@ export const PublicFooter: React.FC = () => {
             </p>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <h2 className="text-base font-bold text-white">Navigasi</h2>
             <ul className="mt-4 space-y-1 text-base text-white/80">
               <li>
@@ -195,7 +235,42 @@ export const PublicFooter: React.FC = () => {
             </ul>
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
+            <h2 className="text-base font-bold text-white">Legal</h2>
+            <ul className="mt-4 space-y-1 text-base text-white/80">
+              <li>
+                <Link to="/privasi" className="focus-on-dark inline-flex min-h-[44px] items-center hover:text-white">
+                  Kebijakan Privasi
+                </Link>
+              </li>
+              <li>
+                <Link to="/syarat-ketentuan" className="focus-on-dark inline-flex min-h-[44px] items-center hover:text-white">
+                  Syarat &amp; Ketentuan
+                </Link>
+              </li>
+              <li>
+                <Link to="/cookie" className="focus-on-dark inline-flex min-h-[44px] items-center hover:text-white">
+                  Kebijakan Cookie
+                </Link>
+              </li>
+              <li>
+                <Link to="/pengembalian-dana" className="focus-on-dark inline-flex min-h-[44px] items-center hover:text-white">
+                  Pengembalian Dana
+                </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => openCookiePreferences()}
+                  className="focus-on-dark inline-flex min-h-[44px] items-center text-left hover:text-white"
+                >
+                  Preferensi cookie
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-3">
             <h2 className="text-base font-bold text-white">Kontak tim</h2>
             <ul className="mt-4 space-y-1 text-base text-white/80">
               <li>
@@ -217,15 +292,18 @@ export const PublicFooter: React.FC = () => {
                 </a>
               </li>
             </ul>
-            <p className="mt-3 text-sm leading-relaxed text-white/70">
-              Tim Kami Ke Sini Naik Onta, Universitas Gunadarma, Depok.
+            <p className="mt-3 text-sm leading-relaxed text-white/80">
+              Universitas Gunadarma, Jl. Margonda Raya No. 100, Depok, Jawa Barat
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-white/75">
+              Respons tim dukungan maksimal 1x24 jam pada hari kerja.
             </p>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 bg-white/5 px-5 py-4 text-sm text-white/75 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-12 flex flex-col gap-2 bg-white/5 px-5 py-4 text-sm text-white/80 sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; {year} LPJin. Seluruh hak cipta dilindungi.</p>
-          <p>Seluruh angka dan nota pada mode demo adalah data contoh.</p>
+          <p>Foto sampul kampus digunakan untuk ilustrasi LPJin. Seluruh simulasi publik memakai data contoh.</p>
         </div>
       </div>
     </footer>

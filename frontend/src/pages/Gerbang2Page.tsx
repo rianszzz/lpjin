@@ -347,7 +347,7 @@ export const Gerbang2Page: React.FC = () => {
           <h2 className="text-base font-bold text-ink">Draf Pesan Klarifikasi ke Panitia</h2>
           {klarifikasiList.map((kl) => {
             const locked = kl.status === 'draft_terkunci';
-            const isDemoContact = session?.mode === 'demo' || Boolean(kl.email_panitia?.endsWith('.local'));
+            const isDemoContact = Boolean(kl.email_panitia?.endsWith('.local'));
             const waHref = buildWhatsAppLink(kl.kontak_wa, kl.draf_pesan);
             const mailHref = buildMailtoLink(kl.email_panitia, kl.subjek_email, kl.draf_pesan);
 
@@ -460,7 +460,7 @@ export const Gerbang2Page: React.FC = () => {
       )}
 
       {/* Bilah Aksi Gerbang 2 */}
-      <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center">
+      <div className="lpj-sticky-bar mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center md:sticky md:bottom-3 md:z-20">
         <div className="text-sm text-ink">
           {kritisPending > 0 || ambiguousTx.length > 0 ? (
             <span className="font-semibold text-danger-text">

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type {
   AgentTimelineItem,
   AturanBukti,
@@ -8,14 +8,13 @@ import type {
   Kegiatan,
   Klarifikasi,
   Organisasi,
-  Peran,
   PosRAB,
   Temuan,
   Transaksi,
   UserSession,
 } from '../../lib/types';
 import { formatRupiah } from '../../lib/format';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
 
 const DEFAULT_KEG_ID = 'keg-workshop-2026';
 
@@ -179,12 +178,28 @@ const INITIAL_AUDITS: JejakAudit[] = [
 ];
 
 export interface AuthResult {
-  mode: 'live' | 'demo';
+  mode: 'live';
   needsEmailConfirmation?: boolean;
 }
 
+const PUBLIC_UNAUTH_PATHS = new Set(['/', '/skenario', '/simulasi-rab']);
+
+const toUserSession = (sbSession: {
+  access_token: string;
+  user: { id: string; email?: string; user_metadata?: Record<string, unknown> };
+}): UserSession => ({
+  mode: 'live',
+  userId: sbSession.user.id,
+  email: sbSession.user.email || '',
+  nama: (sbSession.user.user_metadata?.full_name as string) || sbSession.user.email || 'Pengguna',
+  peran: 'bendahara',
+  accessToken: sbSession.access_token,
+});
+
 interface AppStoreValue {
   session: UserSession | null;
+  authReady: boolean;
+  ensureAuthReady: () => void;
   drawerOpen: boolean;
   setDrawerOpen: (v: boolean) => void;
   sseFallbackPolling: boolean;
@@ -200,11 +215,9 @@ interface AppStoreValue {
   dokumenList: Dokumen[];
   auditLogs: JejakAudit[];
   timeline: AgentTimelineItem[];
-  loginDemo: (peran?: Peran) => void;
   loginLive: (email: string, password: string) => Promise<AuthResult>;
   registerLive: (email: string, password: string, nama: string) => Promise<AuthResult>;
   logout: () => void;
-  switchDemoRole: (peran: Peran) => void;
   createKegiatan: (k: Omit<Kegiatan, 'id' | 'organisasi_id' | 'status'>) => Kegiatan;
   addPosRAB: (p: Omit<PosRAB, 'id' | 'kegiatan_id' | 'total_anggaran' | 'total_realisasi' | 'sisa_pagu_pos'>, kegiatanId?: string) => void;
   addPosRABBatch: (items: Omit<PosRAB, 'id' | 'kegiatan_id' | 'total_anggaran' | 'total_realisasi' | 'sisa_pagu_pos'>[], kegiatanId?: string) => number;
@@ -229,6 +242,13 @@ const AppStoreContext = createContext<AppStoreValue | null>(null);
 
 export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<UserSession | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(!isSupabaseConfigured);
+  const [shouldHydrateAuth, setShouldHydrateAuth] = useState<boolean>(
+    () =>
+      isSupabaseConfigured &&
+      typeof window !== 'undefined' &&
+      !PUBLIC_UNAUTH_PATHS.has(window.location.pathname),
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sseFallbackPolling] = useState(false);
   const [organisasi] = useState<Organisasi[]>([DEMO_ORG]);
@@ -281,46 +301,65 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ]);
   };
 
-  const loginDemo = (peran: Peran = 'bendahara') => {
-    setSession({
-      mode: 'demo',
-      userId: peran === 'bendahara' ? 'demo-bendahara-1' : 'demo-peninjau-1',
-      email: peran === 'bendahara' ? 'rania.bendahara@hmif.demo' : 'bagas.peninjau@hmif.demo',
-      nama: peran === 'bendahara' ? 'Rania Putri' : 'Bagas Pratama',
-      peran,
-    });
-  };
+  const ensureAuthReady = useCallback(() => {
+    if (isSupabaseConfigured) {
+      setShouldHydrateAuth(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shouldHydrateAuth || !isSupabaseConfigured) return;
+
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+
+    void (async () => {
+      try {
+        const supabase = await getSupabaseClient();
+        if (!active || !supabase) return;
+
+        const { data } = await supabase.auth.getSession();
+        if (!active) return;
+        setSession(data.session ? toUserSession(data.session) : null);
+
+        const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+          if (!active) return;
+          setSession(nextSession ? toUserSession(nextSession) : null);
+        });
+        unsubscribe = () => listener.subscription.unsubscribe();
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [shouldHydrateAuth]);
 
   const loginLive = async (email: string, password: string): Promise<AuthResult> => {
-    if (!isSupabaseConfigured || !supabase) {
-      loginDemo('bendahara');
-      return { mode: 'demo' };
+    const supabase = await getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Layanan autentikasi belum dikonfigurasi. Hubungi administrator.');
     }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error || !data.session) {
-      throw new Error(error?.message || 'Gagal masuk. Periksa kembali email dan kata sandi Anda.');
+      if (error?.message?.toLowerCase().includes('email not confirmed')) {
+        throw new Error('Email belum terverifikasi. Periksa kotak masuk Anda untuk tautan konfirmasi.');
+      }
+      throw new Error('Email atau kata sandi tidak valid. Periksa kembali kredensial Anda.');
     }
-    setSession({
-      mode: 'live',
-      userId: data.user.id,
-      email: data.user.email || email,
-      nama: (data.user.user_metadata?.full_name as string) || email,
-      peran: 'bendahara',
-      accessToken: data.session.access_token,
-    });
+    setSession(toUserSession(data.session));
+    setAuthReady(true);
+    setShouldHydrateAuth(true);
     return { mode: 'live' };
   };
 
   const registerLive = async (email: string, password: string, nama: string): Promise<AuthResult> => {
-    if (!isSupabaseConfigured || !supabase) {
-      setSession({
-        mode: 'demo',
-        userId: 'demo-bendahara-new',
-        email,
-        nama: nama || 'Bendahara Baru',
-        peran: 'bendahara',
-      });
-      return { mode: 'demo' };
+    const supabase = await getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Layanan autentikasi belum dikonfigurasi. Hubungi administrator.');
     }
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -328,7 +367,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       options: { data: { full_name: nama } },
     });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(error.message || 'Gagal membuat akun. Coba beberapa saat lagi.');
     }
     if (data.session && data.user) {
       setSession({
@@ -339,26 +378,16 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         peran: 'bendahara',
         accessToken: data.session.access_token,
       });
+      setAuthReady(true);
+      setShouldHydrateAuth(true);
       return { mode: 'live', needsEmailConfirmation: false };
     }
     return { mode: 'live', needsEmailConfirmation: true };
   };
 
   const logout = () => {
-    if (supabase) void supabase.auth.signOut();
+    void getSupabaseClient().then((sb) => sb?.auth.signOut());
     setSession(null);
-  };
-
-  const switchDemoRole = (peran: Peran) => {
-    setSession((prev) =>
-      prev
-        ? {
-            ...prev,
-            peran,
-            nama: peran === 'bendahara' ? 'Rania Putri' : 'Bagas Pratama',
-          }
-        : null,
-    );
   };
 
   const createKegiatan: AppStoreValue['createKegiatan'] = (input) => {
@@ -799,6 +828,8 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     <AppStoreContext.Provider
       value={{
         session,
+        authReady,
+        ensureAuthReady,
         drawerOpen,
         setDrawerOpen,
         sseFallbackPolling,
@@ -814,11 +845,9 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dokumenList,
         auditLogs,
         timeline,
-        loginDemo,
         loginLive,
         registerLive,
         logout,
-        switchDemoRole,
         createKegiatan,
         addPosRAB,
         addPosRABBatch,

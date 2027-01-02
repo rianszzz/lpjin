@@ -200,7 +200,7 @@ export async function buildXLSX(input: XLSXInput): Promise<XLSXOutput> {
   const paguRow = s2.getRow(2);
   paguRow.values = [
     1,
-    input.kegiatan.tanggal_mulai,
+    sanitizeExcelCell(input.kegiatan.tanggal_mulai),
     "PAGU-001",
     "-",
     "penerimaan",

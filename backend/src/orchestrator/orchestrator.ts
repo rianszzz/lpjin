@@ -190,6 +190,7 @@ export class Orchestrator {
     try {
       rawImg = await this.storage.download(BUCKET_BUKTI_TRANSAKSI, b.storage_path);
     } catch (err) {
+      console.error(`[orchestrator] storage read failed for ${b.kode_bukti}:`, err);
       await this.recordReceiptFailure(
         runId,
         kegiatanId,
@@ -197,7 +198,7 @@ export class Orchestrator {
         modelName,
         Date.now() - start,
         "STORAGE_READ_ERROR",
-        err instanceof Error ? err.message : String(err),
+        "Gagal membaca berkas bukti dari penyimpanan.",
       );
       return;
     }
@@ -292,6 +293,7 @@ export class Orchestrator {
         ringkasan: `Membaca ${b.kode_bukti}: nominal ${formatRupiah(parsed.total_nominal)} (selisih aritmetika: ${selisihAritmetika}).`,
       });
     } catch (err) {
+      console.error(`[orchestrator] receipt extraction failed for ${b.kode_bukti}:`, err);
       await this.recordReceiptFailure(
         runId,
         kegiatanId,
@@ -299,7 +301,7 @@ export class Orchestrator {
         modelName,
         Date.now() - start,
         "AI_EXTRACTION_FAILED",
-        err instanceof Error ? err.message : String(err),
+        "Gagal mengekstrak data bukti secara otomatis. Gunakan jalur Isi Manual.",
       );
     }
   }
@@ -641,14 +643,14 @@ export class Orchestrator {
         durasi_ms: Date.now() - startX,
       });
     } catch (err) {
-      const msg = `Gagal menyusun XLSX: ${err instanceof Error ? err.message : String(err)}`;
+      console.error(`[orchestrator] buildXLSX failed for kegiatan ${kegiatanId}:`, err);
       await this.repo.updateSesiAgenProgress(
         runId,
         SESI_FAILED,
         STATUS_GENERATING_DOCS,
         0,
         2,
-        msg,
+        "Gagal menyusun dokumen buku kas (XLSX).",
       );
       return;
     }
@@ -725,14 +727,14 @@ export class Orchestrator {
         durasi_ms: Date.now() - startD,
       });
     } catch (err) {
-      const msg = `Gagal menyusun DOCX: ${err instanceof Error ? err.message : String(err)}`;
+      console.error(`[orchestrator] buildDOCX failed for kegiatan ${kegiatanId}:`, err);
       await this.repo.updateSesiAgenProgress(
         runId,
         SESI_FAILED,
         STATUS_GENERATING_DOCS,
         1,
         2,
-        msg,
+        "Gagal menyusun draf dokumen LPJ (DOCX).",
       );
       return;
     }
@@ -767,12 +769,13 @@ export class Orchestrator {
     if (catatanRevisi.trim()) {
       facts += ` Catatan revisi Bendahara: ${catatanRevisi.trim()}`;
     }
+    const wrappedFacts = wrapUntrustedReceiptData(facts);
     try {
       const { value } = await callAndDecodeStrict(
         this.aiProvider,
         {
           systemPrompt: STATIC_SYSTEM_PROMPT,
-          userPrompt: `Susun narasi ringkas formal Bahasa Indonesia untuk Bab I Pendahuluan dan Bab IV Penutup LPJ HANYA berdasarkan fakta berikut tanpa menambahkan angka baru:\n${facts}\nKembalikan JSON sesuai skema NarasiLPJOutput.`,
+          userPrompt: `Susun narasi ringkas formal Bahasa Indonesia untuk Bab I Pendahuluan dan Bab IV Penutup LPJ HANYA berdasarkan fakta berikut tanpa menambahkan angka baru:\n${wrappedFacts}\nKembalikan JSON sesuai skema NarasiLPJOutput.`,
           temperature: 0.3,
           schemaName: "NarasiLPJOutput",
           jsonSchema: SCHEMA_NARASI_LPJ,

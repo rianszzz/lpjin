@@ -104,3 +104,14 @@
     transition: none !important;
   }
 }
+
+@media (max-height: 520px) {
+  .lpj-sticky-header,
+  .lpj-sticky-bar {
+    position: static !important;
+  }
+
+  .lpj-sticky-cta {
+    display: none !important;
+  }
+}

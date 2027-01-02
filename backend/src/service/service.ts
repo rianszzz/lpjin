@@ -82,9 +82,17 @@ export interface Gate2TemuanDecision {
   alasan?: string;
 }
 
+const EMAIL_RE = /^[^\s@,;<>()[\]\\]+@[^\s@,;<>()[\]\\]+\.[^\s@,;<>()[\]\\]{2,}$/;
+
 function optStr(s?: string | null): string | null {
   const t = (s ?? "").trim();
   return t ? t : null;
+}
+
+function enforceMaxLen(val: string | null | undefined, max: number, label: string): void {
+  if (val && val.length > max) {
+    throw errBadRequest(`${label} maksimal ${max} karakter.`);
+  }
 }
 
 export class Service {
@@ -93,6 +101,20 @@ export class Service {
     private readonly storage: StorageClient,
     private readonly orch: Orchestrator,
   ) {}
+
+  private async assertValidPosRabIds(
+    kegiatanId: string,
+    posRabIds: Array<string | null | undefined>,
+  ): Promise<void> {
+    const ids = posRabIds.filter((id): id is string => Boolean(id && id.trim()));
+    if (ids.length === 0) return;
+    const valid = new Set((await this.repo.listPosRABWithRealisasi(kegiatanId)).map((p) => p.id));
+    for (const id of ids) {
+      if (!valid.has(id)) {
+        throw errBadRequest("Pos RAB tidak valid untuk kegiatan ini.");
+      }
+    }
+  }
 
   async ping(): Promise<void> {
     await this.repo.ping();
@@ -143,6 +165,9 @@ export class Service {
     institusi: string,
   ): Promise<Organisasi> {
     if (!nama?.trim()) throw errBadRequest("Nama organisasi wajib diisi.");
+    enforceMaxLen(nama, 200, "Nama organisasi");
+    enforceMaxLen(singkatan, 50, "Singkatan");
+    enforceMaxLen(institusi, 200, "Institusi");
     return this.repo.createOrganisasi(u, nama.trim(), optStr(singkatan), (institusi ?? "").trim());
   }
 
@@ -164,8 +189,21 @@ export class Service {
     if (!k.nama?.trim() || !k.tanggal_mulai || !k.tanggal_selesai) {
       throw errBadRequest("Nama kegiatan, tanggal mulai, dan tanggal selesai wajib diisi.");
     }
+    enforceMaxLen(k.nama, 200, "Nama kegiatan");
+    enforceMaxLen(k.deskripsi, 2000, "Deskripsi kegiatan");
+    enforceMaxLen(k.nama_ketua, 200, "Nama ketua");
+    enforceMaxLen(k.nama_bendahara, 200, "Nama bendahara");
+    enforceMaxLen(k.nama_pembina, 200, "Nama pembina");
     const pagu = Math.trunc(k.pagu_dana ?? 0);
-    if (pagu < 0) throw errBadRequest("Pagu dana tidak boleh negatif.");
+    if (!Number.isFinite(pagu) || pagu < 0) throw errBadRequest("Pagu dana tidak boleh negatif.");
+    if (
+      k.kuota_bukti !== undefined &&
+      (!Number.isFinite(k.kuota_bukti) ||
+        Math.trunc(k.kuota_bukti) < 1 ||
+        Math.trunc(k.kuota_bukti) > 200)
+    ) {
+      throw errBadRequest("Kuota bukti harus di antara 1 sampai 200.");
+    }
 
     const created = await this.repo.createKegiatan({
       ...k,
@@ -205,6 +243,25 @@ export class Service {
   ): Promise<Kegiatan> {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(patch.nama, 200, "Nama kegiatan");
+    enforceMaxLen(patch.deskripsi, 2000, "Deskripsi kegiatan");
+    enforceMaxLen(patch.nama_ketua, 200, "Nama ketua");
+    enforceMaxLen(patch.nama_bendahara, 200, "Nama bendahara");
+    enforceMaxLen(patch.nama_pembina, 200, "Nama pembina");
+    if (
+      patch.pagu_dana !== undefined &&
+      (!Number.isFinite(patch.pagu_dana) || Math.trunc(patch.pagu_dana) < 0)
+    ) {
+      throw errBadRequest("Pagu dana tidak boleh negatif.");
+    }
+    if (
+      patch.kuota_bukti !== undefined &&
+      (!Number.isFinite(patch.kuota_bukti) ||
+        Math.trunc(patch.kuota_bukti) < 1 ||
+        Math.trunc(patch.kuota_bukti) > 200)
+    ) {
+      throw errBadRequest("Kuota bukti harus di antara 1 sampai 200.");
+    }
     const merged: Kegiatan = {
       ...keg,
       nama: patch.nama?.trim() || keg.nama,
@@ -216,7 +273,8 @@ export class Service {
       nama_bendahara:
         patch.nama_bendahara !== undefined ? patch.nama_bendahara : keg.nama_bendahara,
       nama_pembina: patch.nama_pembina !== undefined ? patch.nama_pembina : keg.nama_pembina,
-      kuota_bukti: patch.kuota_bukti && patch.kuota_bukti > 0 ? patch.kuota_bukti : keg.kuota_bukti,
+      kuota_bukti:
+        patch.kuota_bukti !== undefined ? Math.trunc(patch.kuota_bukti) : keg.kuota_bukti,
     };
     return this.repo.updateKegiatan(merged);
   }
@@ -309,6 +367,10 @@ export class Service {
   async createPosRAB(u: UserContext, kegiatanId: string, item: Partial<PosRAB>): Promise<PosRAB> {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(item.kode_pos, 50, "Kode pos");
+    enforceMaxLen(item.nama_pos, 200, "Nama pos");
+    enforceMaxLen(item.satuan, 50, "Satuan");
+    enforceMaxLen(item.catatan, 2000, "Catatan pos RAB");
     if (
       !item.nama_pos?.trim() ||
       !item.qty ||
@@ -346,6 +408,10 @@ export class Service {
   ): Promise<PosRAB> {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(item.kode_pos, 50, "Kode pos");
+    enforceMaxLen(item.nama_pos, 200, "Nama pos");
+    enforceMaxLen(item.satuan, 50, "Satuan");
+    enforceMaxLen(item.catatan, 2000, "Catatan pos RAB");
     const list = await this.repo.listPosRABWithRealisasi(kegiatanId);
     const prev = list.find((p) => p.id === posId);
     if (!prev) throw errNotFound("Pos RAB tidak ditemukan.");
@@ -397,6 +463,12 @@ export class Service {
 
     const validated = validateReceiptFile(data);
 
+    enforceMaxLen(origName, 255, "Nama berkas");
+    enforceMaxLen(meta.namaPanitia, 200, "Nama panitia");
+    enforceMaxLen(meta.emailPanitia, 200, "Email panitia");
+    enforceMaxLen(meta.catatanPengunggah, 2000, "Catatan pengunggah");
+    enforceMaxLen(meta.kualitasPeringatan, 500, "Peringatan kualitas");
+
     let waPtr: string | null = null;
     if (meta.kontakWA.trim()) {
       try {
@@ -404,6 +476,15 @@ export class Service {
       } catch (e) {
         throw errBadRequest(e instanceof Error ? e.message : "Nomor WhatsApp tidak valid.");
       }
+    }
+
+    let emailPtr: string | null = null;
+    if (meta.emailPanitia.trim()) {
+      const cleanedEmail = meta.emailPanitia.trim();
+      if (!EMAIL_RE.test(cleanedEmail)) {
+        throw errBadRequest("Format email panitia tidak valid.");
+      }
+      emailPtr = cleanedEmail;
     }
 
     const isDup = await this.repo.hasBuktiHash(kegiatanId, validated.sha256);
@@ -426,7 +507,7 @@ export class Service {
       file_sha256: validated.sha256,
       nama_panitia: optStr(meta.namaPanitia),
       kontak_wa: waPtr,
-      email_panitia: optStr(meta.emailPanitia),
+      email_panitia: emailPtr,
       catatan_pengunggah: optStr(meta.catatanPengunggah),
       kualitas_peringatan: optStr(meta.kualitasPeringatan),
       is_duplikat_hash: isDup,
@@ -470,6 +551,8 @@ export class Service {
     if (!idempotencyKey.trim()) {
       throw errBadRequest("Header Idempotency-Key wajib disertakan.");
     }
+    enforceMaxLen(idempotencyKey, 200, "Idempotency-Key");
+    enforceMaxLen(instruksi, 2000, "Instruksi agen");
 
     const existing = await this.repo.getSesiAgenByIdempotency(idempotencyKey.trim());
     if (existing) {
@@ -580,6 +663,13 @@ export class Service {
     this.ensureNotFinalized(keg);
     const existing = await this.repo.getTransaksi(kegiatanId, txId);
     if (!existing) throw errNotFound("Transaksi tidak ditemukan.");
+    enforceMaxLen(patch.nama_merchant, 200, "Nama merchant");
+    enforceMaxLen(patch.uraian, 500, "Uraian");
+    enforceMaxLen(patch.satuan, 50, "Satuan");
+    enforceMaxLen(patch.catatan_bendahara, 2000, "Catatan bendahara");
+    if (patch.pos_rab_id) {
+      await this.assertValidPosRabIds(kegiatanId, [patch.pos_rab_id]);
+    }
 
     const next: Transaksi = { ...existing };
     if (patch.tanggal_transaksi !== undefined) next.tanggal_transaksi = patch.tanggal_transaksi;
@@ -654,6 +744,16 @@ export class Service {
         "Jumlah nominal pecahan melebihi total nota asli (+Rp100) atau kurang dari 2 pecahan.",
       );
     }
+    for (const pt of parts) {
+      enforceMaxLen(pt.nama_merchant, 200, "Nama merchant");
+      enforceMaxLen(pt.uraian, 500, "Uraian");
+      enforceMaxLen(pt.satuan, 50, "Satuan");
+      enforceMaxLen(pt.catatan_bendahara, 2000, "Catatan bendahara");
+    }
+    await this.assertValidPosRabIds(
+      kegiatanId,
+      parts.map((p) => p.pos_rab_id),
+    );
 
     const created: Transaksi[] = [];
     for (const pt of parts) {
@@ -698,6 +798,13 @@ export class Service {
     if (!input.total_nominal || input.total_nominal <= 0 || !input.uraian?.trim()) {
       throw errBadRequest("Uraian dan nominal total (> 0) wajib diisi pada input manual.");
     }
+    enforceMaxLen(input.nama_merchant, 200, "Nama merchant");
+    enforceMaxLen(input.uraian, 500, "Uraian");
+    enforceMaxLen(input.satuan, 50, "Satuan");
+    enforceMaxLen(input.catatan_bendahara, 2000, "Catatan bendahara");
+    if (input.pos_rab_id) {
+      await this.assertValidPosRabIds(kegiatanId, [input.pos_rab_id]);
+    }
     const created = await this.repo.createTransaksi({
       ...input,
       kegiatan_id: kegiatanId,
@@ -729,6 +836,9 @@ export class Service {
   ) {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(catatan, 2000, "Catatan Gerbang 1");
+    const recent = await this.repo.countRecentAgentRuns(kegiatanId, 60);
+    if (recent >= 5) throw errRateLimited();
 
     if (approveCleanBatch) {
       const txList = await this.repo.listTransaksi(kegiatanId);
@@ -793,6 +903,7 @@ export class Service {
   ): Promise<Temuan> {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(alasan, 2000, "Alasan keputusan");
 
     let dbStatus = "";
     if (keputusan === "terima" || keputusan === "diterima") {
@@ -843,6 +954,8 @@ export class Service {
         "Gerbang 2 belum aktif; selesaikan Gerbang 1 dan tahap analisis terlebih dahulu.",
       );
     }
+    const recent = await this.repo.countRecentAgentRuns(kegiatanId, 60);
+    if (recent >= 5) throw errRateLimited();
 
     for (const d of decisions) {
       await this.decideTemuan(u, kegiatanId, d.temuan_id, d.keputusan, d.alasan ?? "");
@@ -904,6 +1017,7 @@ export class Service {
   ): Promise<Klarifikasi> {
     const { kegiatan: keg } = await this.authorizeKegiatan(u.userId, kegiatanId, true);
     this.ensureNotFinalized(keg);
+    enforceMaxLen(catatan, 2000, "Catatan balasan");
     if (
       keg.status === STATUS_DRAFT ||
       keg.status === STATUS_EXTRACTING ||
@@ -1002,6 +1116,7 @@ export class Service {
         "Gerbang 3 belum siap. Selesaikan penyusunan draf dokumen terlebih dahulu.",
       );
     }
+    enforceMaxLen(catatan, 2000, "Catatan Gerbang 3");
 
     if (aksi === "setuju") {
       const count = await this.repo.finalizeDokumen(kegiatanId, u.userId);
@@ -1029,6 +1144,8 @@ export class Service {
           "Permintaan revisi dokumen wajib menyertakan catatan minimal 10 karakter.",
         );
       }
+      const recent = await this.repo.countRecentAgentRuns(kegiatanId, 60);
+      if (recent >= 5) throw errRateLimited();
       const sesi = await this.repo.createSesiAgen({
         kegiatan_id: kegiatanId,
         instruksi_pengguna: `Revisi Gerbang 3: ${catatan}`,
@@ -1067,6 +1184,7 @@ export class Service {
     search = "",
   ): Promise<JejakAudit[]> {
     await this.authorizeKegiatan(userId, kegiatanId, false);
+    enforceMaxLen(search, 200, "Kata kunci pencarian");
     return this.repo.listAuditLogs(kegiatanId, aktorTipe, kategori, search);
   }
 }

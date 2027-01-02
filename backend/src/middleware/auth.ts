@@ -3,21 +3,15 @@ import { errUnauthorized } from "../domain/errors";
 import type { UserContext } from "../domain/models";
 
 /**
- * Memverifikasi signature, algoritma HMAC (HS256/HS384/HS512), dan exp JWT Supabase (SEC-01).
- * Tidak pernah mempercayai user_id dari body/query request.
+ * Memverifikasi signature, algoritma HMAC (HS256), aud, role, iss, dan exp JWT Supabase (SEC-01).
+ * Hanya menerima JWT dari header Authorization: Bearer (tidak pernah dari query string / body).
  */
 export async function verifySupabaseJWT(
   req: Request,
   jwtSecret: string,
+  supabaseUrl?: string,
 ): Promise<UserContext> {
-  const url = new URL(req.url);
-  let authHeader = (req.headers.get("authorization") ?? "").trim();
-
-  // Izinkan ?access_token= khusus untuk EventSource SSE yang tidak bisa mengirim custom header
-  if (!authHeader && url.pathname.endsWith("/events")) {
-    const qTok = (url.searchParams.get("access_token") ?? "").trim();
-    if (qTok) authHeader = `Bearer ${qTok}`;
-  }
+  const authHeader = (req.headers.get("authorization") ?? "").trim();
 
   if (!authHeader.startsWith("Bearer ")) {
     throw errUnauthorized("Header Authorization Bearer token wajib disertakan.");
@@ -30,12 +24,18 @@ export async function verifySupabaseJWT(
 
   try {
     const secretBytes = new TextEncoder().encode(jwtSecret);
+    const cleanUrl = (supabaseUrl ?? "").trim().replace(/\/+$/, "");
     const { payload } = await jwtVerify(tokenStr, secretBytes, {
-      algorithms: ["HS256", "HS384", "HS512"],
+      algorithms: ["HS256"],
+      audience: "authenticated",
+      ...(cleanUrl ? { issuer: `${cleanUrl}/auth/v1` } : {}),
     });
 
     if (typeof payload.exp !== "number") {
       throw errUnauthorized("Token tidak memiliki waktu kedaluwarsa (exp).");
+    }
+    if (payload.role !== "authenticated") {
+      throw errUnauthorized("Peran token tidak valid.");
     }
     const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
     if (!sub) {

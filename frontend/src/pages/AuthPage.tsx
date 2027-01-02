@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useAppStore } from '../features/demo/demoStore';
 import { usePageMeta } from '../lib/meta';
-import { PublicFooter, PublicHeader } from '../components/PublicLayout';
+import { Breadcrumbs, PublicFooter, PublicHeader } from '../components/PublicLayout';
 import { useToast } from '../components/Toast';
 import { IconEye, IconEyeOff } from '../components/Icons';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+
+const EMAIL_RE = /^[^\s@,;<>()[\]\\]+@[^\s@,;<>()[\]\\]+\.[^\s@,;<>()[\]\\]{2,}$/;
+const stripControlChars = (value: string) => value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+
+const GENERIC_RESET_MSG =
+  'Jika email terdaftar, tautan atur ulang kata sandi telah dikirim ke kotak masuk Anda.';
 
 export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => {
   usePageMeta(
@@ -16,15 +22,16 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
   );
 
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
-  const { loginDemo, loginLive, registerLive } = useAppStore();
+  const { loginLive, registerLive } = useAppStore();
 
   const [nama, setNama] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [resetOpen, setResetOpen] = useState(false);
@@ -34,9 +41,9 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
 
   useEffect(() => {
     setError(null);
-    setSuccessMsg(null);
     setPassword('');
     setShowPassword(false);
+    setConsentAccepted(false);
     setResetOpen(false);
     setResetNotice(null);
   }, [mode]);
@@ -44,14 +51,28 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccessMsg(null);
 
-    if (mode === 'register' && !nama.trim()) {
+    const cleanNama = stripControlChars(nama);
+    const cleanEmail = stripControlChars(email);
+
+    if (mode === 'register' && !cleanNama) {
       setError('Masukkan nama lengkap Anda.');
       return;
     }
-    if (!email.trim() || password.length < 6) {
-      setError('Masukkan email yang valid dan kata sandi minimal 6 karakter.');
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setError('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (mode === 'register' && password.trim().length < 8) {
+      setError('Kata sandi minimal 8 karakter.');
+      return;
+    }
+    if (mode === 'login' && password.length < 6) {
+      setError('Masukkan kata sandi Anda (minimal 6 karakter).');
+      return;
+    }
+    if (mode === 'register' && !consentAccepted) {
+      setError('Centang persetujuan Syarat & Ketentuan serta Kebijakan Privasi sebelum membuat akun.');
       return;
     }
 
@@ -59,27 +80,29 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
     try {
       const result =
         mode === 'login'
-          ? await loginLive(email.trim(), password)
-          : await registerLive(email.trim(), password, nama.trim());
+          ? await loginLive(cleanEmail, password)
+          : await registerLive(cleanEmail, password, cleanNama);
 
       if (mode === 'register' && result.needsEmailConfirmation) {
-        const msg =
-          'Akun berhasil dibuat. Periksa kotak masuk email Anda untuk tautan verifikasi sebelum masuk.';
-        setSuccessMsg(msg);
-        toast.success(msg);
+        toast.success(
+          'Akun berhasil dibuat. Periksa kotak masuk email Anda untuk tautan verifikasi sebelum masuk.',
+        );
+        navigate('/terima-kasih?jenis=daftar', { replace: true });
         return;
       }
 
-      if (result.mode === 'demo') {
-        toast.info('Mode pratinjau aktif. Anda masuk ke ruang kerja demo HMIF.');
-      } else {
-        toast.success(
-          mode === 'login'
-            ? 'Berhasil masuk ke ruang kerja LPJin.'
-            : 'Akun berhasil dibuat. Selamat datang di LPJin.',
-        );
-      }
-      navigate('/kegiatan');
+      toast.success(
+        mode === 'login'
+          ? 'Berhasil masuk ke ruang kerja LPJin.'
+          : 'Akun berhasil dibuat. Selamat datang di LPJin.',
+      );
+
+      const from = (location.state as { from?: unknown } | null)?.from;
+      const target =
+        typeof from === 'string' && from.startsWith('/') && !from.startsWith('//')
+          ? from
+          : '/kegiatan';
+      navigate(target, { replace: true });
     } catch (err) {
       setError(
         err instanceof Error && err.message
@@ -93,42 +116,35 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetEmail = (resetEmail || email).trim();
-    if (!targetEmail || !targetEmail.includes('@')) {
+    const targetEmail = stripControlChars(resetEmail || email);
+    if (!targetEmail || !EMAIL_RE.test(targetEmail)) {
       setResetNotice({ kind: 'error', text: 'Masukkan alamat email yang valid terlebih dahulu.' });
-      return;
-    }
-
-    if (!isSupabaseConfigured || !supabase) {
-      const msg =
-        'Layanan atur ulang kata sandi belum aktif di pratinjau ini. Anda dapat langsung menggunakan Mode Demo HMIF di bawah.';
-      setResetNotice({ kind: 'ok', text: msg });
-      toast.info(msg);
       return;
     }
 
     setResetLoading(true);
     setResetNotice(null);
     try {
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(targetEmail, {
+      const supabase = await getSupabaseClient();
+      if (!supabase) {
+        setResetNotice({
+          kind: 'error',
+          text: 'Layanan autentikasi belum dikonfigurasi. Hubungi administrator.',
+        });
+        return;
+      }
+
+      await supabase.auth.resetPasswordForEmail(targetEmail, {
         redirectTo: `${window.location.origin}/login`,
       });
-      if (resetErr) {
-        throw new Error(resetErr.message);
-      }
-      const msg = `Tautan atur ulang kata sandi telah dikirim ke ${targetEmail}. Periksa kotak masuk Anda.`;
-      setResetNotice({ kind: 'ok', text: msg });
-      toast.success(msg);
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal mengirim tautan atur ulang kata sandi. Coba beberapa saat lagi.';
-      setResetNotice({ kind: 'error', text: msg });
-      toast.error(msg);
+    } catch {
+      // Jangan membocorkan status pendaftaran email atau galat internal penyedia autentikasi
     } finally {
       setResetLoading(false);
     }
+
+    setResetNotice({ kind: 'ok', text: GENERIC_RESET_MSG });
+    toast.success(GENERIC_RESET_MSG);
   };
 
   return (
@@ -139,7 +155,15 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
         id="konten-utama"
         className="mx-auto flex w-full max-w-[1200px] flex-1 items-start justify-center px-5 py-10 sm:px-8 sm:py-14"
       >
-        <div className="w-full max-w-md rounded-[8px] bg-surface p-6 sm:p-8">
+        <div className="w-full max-w-md">
+          <Breadcrumbs
+            items={[
+              { label: 'Beranda', to: '/' },
+              { label: mode === 'login' ? 'Masuk' : 'Buat akun' },
+            ]}
+          />
+
+          <div className="rounded-[8px] bg-surface p-6 sm:p-8">
           <h1 className="text-[28px] leading-[1.15] font-extrabold tracking-[-0.02em] text-ink">
             {mode === 'login' ? 'Masuk ke LPJin' : 'Buat akun LPJin'}
           </h1>
@@ -150,27 +174,23 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
           </p>
 
           {!isSupabaseConfigured && (
-            <div className="mt-4 rounded-[8px] bg-teal-tint p-4 text-sm leading-relaxed text-teal-deep">
-              Layanan akun belum aktif di pratinjau ini. Anda tetap dapat mencoba seluruh alur melalui{' '}
-              <strong>Mode Demo HMIF</strong> di bawah.
+            <div
+              role="status"
+              className="mt-4 rounded-[8px] bg-amber-tint p-4 text-sm leading-relaxed text-amber-text"
+            >
+              Layanan autentikasi belum dikonfigurasi pada lingkungan ini. Hubungi administrator
+              untuk mengatur variabel lingkungan Supabase (<code>VITE_SUPABASE_URL</code> dan{' '}
+              <code>VITE_SUPABASE_ANON_KEY</code>).
             </div>
           )}
 
           {error && (
             <div
+              id="auth-form-error"
               role="alert"
               className="mt-4 rounded-[8px] bg-danger-bg p-3.5 text-sm font-medium text-danger-text"
             >
               {error}
-            </div>
-          )}
-
-          {successMsg && (
-            <div
-              role="status"
-              className="mt-4 rounded-[8px] bg-ok-bg p-3.5 text-sm font-medium text-ok-text"
-            >
-              {successMsg}
             </div>
           )}
 
@@ -187,6 +207,7 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
                   autoComplete="name"
                   value={nama}
                   onChange={(e) => setNama(e.target.value)}
+                  aria-describedby={error ? 'auth-form-error' : undefined}
                   placeholder="Masukkan nama lengkap"
                   className="mt-1.5 min-h-[44px] w-full rounded-[6px] border border-border-control bg-surface px-3.5 text-base text-ink"
                 />
@@ -204,6 +225,7 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                aria-describedby={error ? 'auth-form-error' : undefined}
                 placeholder="Contoh: bendahara@ormawa.ac.id"
                 className="mt-1.5 min-h-[44px] w-full rounded-[6px] border border-border-control bg-surface px-3.5 text-base text-ink"
               />
@@ -233,11 +255,12 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={mode === 'register' ? 8 : 6}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
+                  aria-describedby={error ? 'auth-form-error' : undefined}
+                  placeholder={mode === 'register' ? 'Minimal 8 karakter' : 'Masukkan kata sandi'}
                   className="min-h-[44px] w-full rounded-[6px] border border-border-control bg-surface py-2 pr-12 pl-3.5 text-base text-ink"
                 />
                 <button
@@ -252,9 +275,39 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
               </div>
             </div>
 
+            {mode === 'register' && (
+              <div>
+                <label
+                  htmlFor="auth-consent"
+                  className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-[6px] py-1.5 text-sm leading-relaxed text-ink-secondary"
+                >
+                  <input
+                    id="auth-consent"
+                    type="checkbox"
+                    required
+                    checked={consentAccepted}
+                    onChange={(e) => setConsentAccepted(e.target.checked)}
+                    aria-describedby={error ? 'auth-form-error' : undefined}
+                    className="mt-0.5 h-5 w-5 shrink-0 rounded border-border-control accent-teal"
+                  />
+                  <span>
+                    Saya menyetujui{' '}
+                    <Link to="/syarat-ketentuan" className="font-semibold text-teal underline">
+                      Syarat &amp; Ketentuan
+                    </Link>{' '}
+                    dan{' '}
+                    <Link to="/privasi" className="font-semibold text-teal underline">
+                      Kebijakan Privasi
+                    </Link>{' '}
+                    LPJin (hanya data akun dan kegiatan yang diperlukan yang diproses).
+                  </span>
+                </label>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !isSupabaseConfigured}
               className="min-h-[48px] w-full rounded-[6px] bg-teal px-4 text-base font-bold text-white transition-colors hover:bg-teal-deep disabled:opacity-60"
             >
               {loading ? 'Memproses...' : mode === 'login' ? 'Masuk ke ruang kerja' : 'Buat akun'}
@@ -271,27 +324,34 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
               <p className="mt-1 text-sm text-ink-secondary">
                 Masukkan email akun Anda untuk menerima tautan pemulihan.
               </p>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="Contoh: bendahara@ormawa.ac.id"
-                  aria-label="Email untuk atur ulang kata sandi"
-                  className="min-h-[44px] flex-1 rounded-[6px] border border-border-control bg-surface px-3 text-sm text-ink"
-                />
-                <button
-                  type="submit"
-                  disabled={resetLoading}
-                  className="min-h-[44px] shrink-0 rounded-[6px] bg-teal px-4 text-sm font-bold text-white transition-colors hover:bg-teal-deep disabled:opacity-60"
-                >
-                  {resetLoading ? 'Mengirim...' : 'Kirim tautan'}
-                </button>
+              <div className="mt-3 space-y-2">
+                <label htmlFor="reset-email" className="block text-sm font-semibold text-ink">
+                  Email untuk atur ulang kata sandi
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="reset-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    aria-describedby={resetNotice ? 'reset-notice' : undefined}
+                    placeholder="Contoh: bendahara@ormawa.ac.id"
+                    className="min-h-[44px] flex-1 rounded-[6px] border border-border-control bg-surface px-3 text-sm text-ink"
+                  />
+                  <button
+                    type="submit"
+                    disabled={resetLoading || !isSupabaseConfigured}
+                    className="min-h-[44px] shrink-0 rounded-[6px] bg-teal px-4 text-sm font-bold text-white transition-colors hover:bg-teal-deep disabled:opacity-60"
+                  >
+                    {resetLoading ? 'Mengirim...' : 'Kirim tautan atur ulang'}
+                  </button>
+                </div>
               </div>
               {resetNotice && (
                 <p
+                  id="reset-notice"
                   role={resetNotice.kind === 'error' ? 'alert' : 'status'}
                   className={`mt-2.5 text-sm font-medium ${
                     resetNotice.kind === 'error' ? 'text-danger-text' : 'text-teal-deep'
@@ -303,52 +363,40 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
             </form>
           )}
 
-          <div className="mt-6 rounded-[8px] bg-surface-subtle p-4">
-            <p className="text-sm font-semibold text-ink">
-              Coba langsung dengan data contoh
-            </p>
-            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  loginDemo('bendahara');
-                  toast.info('Masuk sebagai Demo Bendahara (Akses Penuh).');
-                  navigate('/kegiatan');
-                }}
-                className="min-h-[44px] rounded-[6px] bg-teal-tint px-3 text-sm font-bold text-teal-deep transition-colors hover:bg-teal hover:text-white"
-              >
-                Demo Bendahara (Akses Penuh)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  loginDemo('peninjau');
-                  toast.info('Masuk sebagai Demo Peninjau (Hanya Baca).');
-                  navigate('/kegiatan');
-                }}
-                className="min-h-[44px] rounded-[6px] border border-border-control bg-surface px-3 text-sm font-bold text-ink transition-colors hover:bg-canvas"
-              >
-                Demo Peninjau (Hanya Baca)
-              </button>
-            </div>
-          </div>
-
           <p className="mt-6 text-center text-base text-ink-secondary">
             {mode === 'login' ? (
               <>
                 Belum punya akun?{' '}
-                <Link to="/register" className="font-bold text-teal underline">
+                <Link
+                  to="/register"
+                  className="inline-flex min-h-[44px] items-center font-bold text-teal underline"
+                >
                   Buat akun
                 </Link>
               </>
             ) : (
               <>
                 Sudah punya akun?{' '}
-                <Link to="/login" className="font-bold text-teal underline">
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-[44px] items-center font-bold text-teal underline"
+                >
                   Masuk
                 </Link>
               </>
             )}
+          </p>
+          </div>
+
+          <p className="mt-4 text-center text-sm leading-relaxed text-ink-secondary">
+            Kendala masuk atau pendaftaran? Hubungi{' '}
+            <a
+              href="mailto:halo@lpjin.id"
+              className="inline-flex min-h-[44px] items-center font-semibold text-teal underline hover:text-teal-deep"
+            >
+              halo@lpjin.id
+            </a>{' '}
+            (balasan maks. 1x24 jam hari kerja).
           </p>
         </div>
       </main>

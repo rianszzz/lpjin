@@ -323,7 +323,7 @@ export const Gerbang1Page: React.FC = () => {
                 </div>
               )}
 
-              <div className="mt-3 h-[380px] overflow-auto rounded-[8px] border border-border-subtle bg-surface-subtle p-6">
+              <div className="mt-3 h-[min(380px,55dvh)] overflow-auto rounded-[8px] border border-border-subtle bg-surface-subtle p-6">
                 <div
                   className={`min-h-full min-w-fit ${
                     zoom > 1 ? 'inline-block' : 'flex items-center justify-center'
@@ -333,6 +333,8 @@ export const Gerbang1Page: React.FC = () => {
                     <img
                       src={activeBukti.preview_url}
                       alt={`Foto bukti ${activeBukti.kode_bukti}`}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         transform: `scale(${zoom}) rotate(${rotation}deg)`,
                         transformOrigin: zoom > 1 ? 'top left' : 'center center',
@@ -787,7 +789,7 @@ export const Gerbang1Page: React.FC = () => {
           )}
 
           {/* Bilah Aksi Gerbang 1 */}
-          <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center">
+          <div className="lpj-sticky-bar mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center md:sticky md:bottom-3 md:z-20">
             <div className="text-sm font-semibold text-ink">
               {pendingCount > 0 ? (
                 <span>

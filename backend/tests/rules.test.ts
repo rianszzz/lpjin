@@ -42,6 +42,9 @@ describe("Rules Engine, Sanitizer, Arithmetic & File Validator", () => {
     expect(sanitizeExcelCell("+SUM(A1:A2)")).toBe("'+SUM(A1:A2)");
     expect(sanitizeExcelCell("-100")).toBe("'-100");
     expect(sanitizeExcelCell("@import")).toBe("'@import");
+    expect(sanitizeExcelCell(" =SUM(A1)")).toBe("' =SUM(A1)");
+    expect(sanitizeExcelCell("\n=1+1")).toBe("'\n=1+1");
+    expect(sanitizeExcelCell("\tfoo")).toBe("'\tfoo");
     expect(sanitizeExcelCell("Toko Maju")).toBe("Toko Maju");
   });
 

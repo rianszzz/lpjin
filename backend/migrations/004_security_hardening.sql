@@ -1,0 +1,39 @@
+-- 004_security_hardening.sql
+-- Hardening RLS jejak_audit & referensi role least-privilege untuk backend API.
+
+-- 1. Hapus policy INSERT pada jejak_audit agar peran read-only (peninjau) atau klien PostgREST
+--    tidak dapat memalsukan entri jejak audit secara langsung.
+--    Penulisan jejak_audit hanya dilakukan oleh backend server (terverifikasi).
+DROP POLICY IF EXISTS audit_insert ON jejak_audit;
+
+-- 2. Referensi opsional pembuatan role database least-privilege `lpjin_api` untuk koneksi DATABASE_URL
+--    (jalankan secara manual sebagai superuser/postgres dengan password kuat dari secret manager):
+--
+-- DO $$
+-- BEGIN
+--   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lpjin_api') THEN
+--     CREATE ROLE lpjin_api LOGIN PASSWORD 'REPLACE_WITH_STRONG_SECRET' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+--   END IF;
+-- END
+-- $$;
+--
+-- GRANT USAGE ON SCHEMA public TO lpjin_api;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON
+--   organisasi,
+--   anggota_organisasi,
+--   kegiatan,
+--   aturan_bukti,
+--   pos_rab,
+--   bukti,
+--   transaksi,
+--   temuan,
+--   klarifikasi,
+--   sesi_agen,
+--   eksekusi_tool,
+--   dokumen
+-- TO lpjin_api;
+--
+-- -- Append-only pada jejak_audit: hanya SELECT & INSERT (tanpa UPDATE/DELETE)
+-- REVOKE ALL ON jejak_audit FROM lpjin_api;
+-- GRANT SELECT, INSERT ON jejak_audit TO lpjin_api;
+-- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lpjin_api;

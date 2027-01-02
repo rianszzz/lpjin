@@ -16,6 +16,11 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function csvCell(v: string): string {
+  const safe = /^[\s\t\r\n]*[=+\-@]|^[\t\r\n]/.test(v) ? `'${v}` : v;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export const Gerbang3Page: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -63,8 +68,7 @@ export const Gerbang3Page: React.FC = () => {
     const header = 'Kode Pos,Nama Pos,Anggaran,Realisasi,Sisa';
     const lines = posRAB.map((r) => {
       const real = approvedTx.filter((t) => t.pos_rab_id === r.id).reduce((s, t) => s + t.total_nominal, 0);
-      const safeNama = r.nama_pos.replace(/"/g, '""');
-      return `${r.kode_pos},"${safeNama}",${r.total_anggaran},${real},${r.total_anggaran - real}`;
+      return `${csvCell(r.kode_pos)},${csvCell(r.nama_pos)},${r.total_anggaran},${real},${r.total_anggaran - real}`;
     });
     const csvContent = `\uFEFF${[header, ...lines].join('\r\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -400,7 +404,7 @@ export const Gerbang3Page: React.FC = () => {
 
           {/* Bilah Keputusan Gerbang 3 */}
           {isBendahara && !isFinal && (
-            <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center">
+            <div className="lpj-sticky-bar mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center md:sticky md:bottom-3 md:z-20">
               <p className="text-sm font-semibold text-ink">
                 Setelah difinalisasi, seluruh data kegiatan dan dokumen v{latestVersion} dikunci permanen.
               </p>
