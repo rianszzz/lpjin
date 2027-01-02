@@ -142,7 +142,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border-subtle bg-surface px-4 py-3 md:hidden"
           >
             <div className="space-y-3">
-              <div className="rounded-[6px] border border-border-subtle bg-surface-subtle px-3.5 py-2.5">
+              <div className="border-b border-border-subtle pb-3">
                 <p className="break-words text-sm font-bold text-ink">{activeOrg.nama}</p>
                 {session?.nama && (
                   <p className="mt-0.5 break-words text-xs font-medium text-ink-secondary">
@@ -153,9 +153,9 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               </div>
 
               {showStepper && activeKegiatan && (
-                <div className="rounded-[6px] bg-surface-subtle px-3.5 py-2 text-sm font-semibold text-ink break-words">
+                <p className="break-words text-sm font-semibold text-ink">
                   {activeKegiatan.nama}
-                </div>
+                </p>
               )}
 
               <div className="grid gap-2">
