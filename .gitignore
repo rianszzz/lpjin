@@ -14,10 +14,9 @@ backend/lpjin-api
 backend/lpjin-eval
 *.out
 
-# Node / Frontend / Worker
+# Node / Bun / Frontend / Vercel
 node_modules/
+.vercel/
 frontend/dist/
 frontend/dev-dist/
-worker/.wrangler/
-worker/dist/
 .wrangler/

@@ -1,49 +1,59 @@
-# LPJin — Pemeriksaan Kepatuhan & Penyusunan LPJ Kegiatan Mahasiswa
+# LPJin — Asisten Penyusunan LPJ Keuangan Mahasiswa
 
-LPJin adalah Progressive Web App (PWA) berbasis agen kecerdasan buatan kolaboratif (*Human-in-the-Loop*) yang membantu bendahara organisasi mahasiswa mencocokkan bukti belanja terhadap RAB hingga tingkat **harga satuan**, memeriksa 9 aturan kepatuhan (`R-01` s.d. `R-09`), dan menyusun Buku Kas Umum (`.xlsx`) serta draf LPJ (`.docx`) melalui **3 gerbang persetujuan** dengan jejak audit *append-only*.
+LPJin memeriksa bukti belanja, mencocokkan transaksi dengan RAB hingga tingkat harga satuan, menandai selisih sebelum laporan akhir disusun, dan menjaga keputusan tetap berada di tangan Bendahara melalui **3 gerbang HITL (Human-in-the-Loop)**.
+
+## Arsitektur Produksi (Hybrid Tier Free)
+
+| Komponen | Stack | Hosting |
+|---|---|---|
+| **Frontend PWA** | React 19, Vite, Tailwind CSS v4, TypeScript | **Cloudflare Pages (Free)** — `https://lpjin-app.pages.dev` |
+| **Backend API** | **Elysia + Bun** (`bunVersion: "1.x"`), `postgres.js`, `jose`, `exceljs`, `docx` | **Vercel Functions / Fluid Compute (Hobby Free)** |
+| **Database & Storage** | PostgreSQL 17 + RLS (13 tabel) + Private Buckets (`bukti-transaksi`, `dokumen-lpj`) | **Supabase** |
+| **AI OCR & Analisis** | DeepSeek (`deepseek-flash`) dengan circuit breaker & strict JSON schema | API eksternal (server-side only) |
 
 ## Struktur Monorepo
 
-- `backend/`: REST API & Orkestrator Agen Go (`chi v5`, `golang-jwt v5`, `pgx v5`, `excelize v2`, `godocx v0.1.5`, DeepSeek-V4.1-Flash `deepseek-flash`), migrasi SQL 13 tabel + RLS (`backend/migrations/`), dan `cmd/eval`.
-- `frontend/`: React 19 + TypeScript + Tailwind CSS v4 + Vite PWA (`frontend/src/`), dibangun mengikuti desain final `LPJin.figcraft` dan `docs/Design.md`.
-- `worker/`: Cloudflare Workers Static Assets + Durable Object Container proxy (`@cloudflare/containers`) untuk meneruskan `/api/v1/*` dan streaming SSE ke container Go.
-- `docs/`: Spesifikasi lengkap (PRD, Architecture, TRD, ERD, Data-Rules, Design, Threat-Map, Security Rules, Tasks).
+- `frontend/` — Aplikasi PWA React 19 (Landing Page, Simulasi RAB R-02/R-03, Workspace Persiapan, Gerbang 1–3, dan Jejak Audit).
+- `backend/` — API REST & SSE berbasis **Elysia + Bun** (`src/index.ts`, `vercel.json`) beserta migrasi SQL (`backend/migrations/`).
+- `.env.example` — Daftar variabel lingkungan tanpa nilai rahasia.
 
-## Menjalankan Secara Lokal
+## Keamanan Wajib (`SEC-01` s.d. `SEC-18`)
 
-### 1. Migrasi Database (Supabase PostgreSQL)
-Jalankan berurutan pada SQL Editor Supabase:
-1. `backend/migrations/001_schema.sql`
-2. `backend/migrations/002_indexes.sql`
-3. `backend/migrations/003_rls_and_storage.sql`
-4. (Opsional untuk demo sintetis) `backend/migrations/seed_demo.sql`
+- **Nol secret di frontend (`SEC-11`):** Frontend hanya memakai `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, dan `VITE_API_BASE_URL`. Seluruh `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, dan `DEEPSEEK_API_KEY` hanya ada di `.env` backend / Environment Variables Vercel.
+- **Presisi finansial:** Nominal Rupiah disimpan sebagai `BIGINT` (integer), tanpa floating-point.
+- **3 Gerbang HITL (`409 GATE_LOCKED`):** Penegakan gerbang dilakukan di server backend.
+- **Audit append-only (`SEC-14`):** `jejak_audit` hanya memiliki endpoint `GET` dan trigger database yang memblokir `UPDATE`/`DELETE`.
 
-### 2. Backend Go
+## Pengembangan Lokal
+
+### 1. Backend (Elysia + Bun)
 ```bash
-cp .env.example .env
-# Isi variabel DATABASE_URL, SUPABASE_*, dan DEEPSEEK_API_KEY di .env
 cd backend
-go test -race ./...
-go run ./cmd/api
+bun install
+bun test
+bun run typecheck
+# Pastikan .env di root repo sudah terisi
+set -a && source ../.env && set +a
+bun run dev
 ```
 
-### 3. Frontend PWA
+### 2. Frontend (React 19 + Vite)
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-### 4. Deploy Produksi (Cloudflare Workers & Containers)
-```bash
-cd frontend && npm run build
-cd ../worker
-npx wrangler secret put DATABASE_URL
-npx wrangler secret put SUPABASE_URL
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-npx wrangler secret put SUPABASE_JWT_SECRET
-npx wrangler secret put DEEPSEEK_API_KEY
-npx wrangler deploy
-```
+## Deploy Produksi
 
-> Seluruh data demo dan dataset evaluasi bersifat 100% sintetis (`SEC-18`).
+- **Backend ke Vercel (Bun runtime):**
+  ```bash
+  cd backend
+  vercel --prod
+  ```
+- **Frontend ke Cloudflare Pages:**
+  ```bash
+  cd frontend
+  npm run build
+  wrangler pages deploy dist --project-name=lpjin-app
+  ```
