@@ -54,8 +54,8 @@ export const ThankYouPage: React.FC = () => {
 
           <p className="mt-5 text-sm leading-relaxed text-ink-secondary">
             Jika mengalami kendala verifikasi, hubungi{' '}
-            <a href="mailto:halo@lpjin.id" className="font-semibold text-teal underline">
-              halo@lpjin.id
+            <a href="mailto:ryandraa27@gmail.com" className="font-semibold text-teal underline">
+              ryandraa27@gmail.com
             </a>{' '}
             (balasan maks. 1x24 jam hari kerja).
           </p>

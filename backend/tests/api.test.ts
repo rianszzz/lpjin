@@ -31,7 +31,7 @@ async function signTestJWT(opts?: {
   expOffsetSec?: number;
 }) {
   const payload: Record<string, unknown> = {
-    sub: opts?.sub ?? "user-1",
+    sub: opts?.sub ?? "11111111-1111-4111-8111-111111111111",
     email: "a@b.com",
   };
   if (opts?.role !== null) payload.role = opts?.role ?? "authenticated";

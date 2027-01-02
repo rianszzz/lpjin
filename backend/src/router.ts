@@ -16,6 +16,7 @@ import { createSqlClient, PostgresRepo } from "./repo/postgres";
 import { SupabaseStorage } from "./repo/storage";
 import { MAX_BATCH_UPLOAD_FILES, MAX_UPLOAD_FILE_BYTES } from "./rules/fileValidator";
 import { generateRABTemplateXLSX } from "./rules/rabParser";
+import { assertUUID } from "./rules/sanitize";
 import { Service, type Gate2TemuanDecision } from "./service/service";
 
 interface RateBucket {
@@ -161,42 +162,62 @@ export function createApp(customConfig?: Config, customService?: Service) {
       return envelope(org, requestId);
     })
     .get("/organisasi/:orgId", async ({ user, params, requestId }) =>
-      envelope(await service.getOrganisasi(user.userId, params.orgId), requestId),
-    )
-
-    .post("/kegiatan", async ({ user, body, requestId, set }) => {
-      const res = await service.createKegiatan(user, (body ?? {}) as Partial<Kegiatan>);
-      set.status = 201;
-      return envelope(res, requestId);
-    })
-    .get("/kegiatan", async ({ user, query, requestId }) =>
       envelope(
-        await service.listKegiatan(user.userId, (query.organisasi_id as string) || undefined),
+        await service.getOrganisasi(user.userId, assertUUID(params.orgId, "organisasi_id")),
         requestId,
       ),
     )
+
+    .post("/kegiatan", async ({ user, body, requestId, set }) => {
+      const b = (body ?? {}) as Partial<Kegiatan>;
+      const res = await service.createKegiatan(user, {
+        ...b,
+        organisasi_id: assertUUID(b.organisasi_id ?? "", "organisasi_id"),
+      });
+      set.status = 201;
+      return envelope(res, requestId);
+    })
+    .get("/kegiatan", async ({ user, query, requestId }) => {
+      const rawOrgId = (query.organisasi_id as string) || "";
+      const orgId = rawOrgId ? assertUUID(rawOrgId, "organisasi_id") : undefined;
+      return envelope(await service.listKegiatan(user.userId, orgId), requestId);
+    })
     .get("/kegiatan/:id", async ({ user, params, requestId }) =>
-      envelope(await service.getKegiatan(user.userId, params.id), requestId),
+      envelope(
+        await service.getKegiatan(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .patch("/kegiatan/:id", async ({ user, params, body, requestId }) =>
       envelope(
-        await service.updateKegiatan(user, params.id, (body ?? {}) as Partial<Kegiatan>),
+        await service.updateKegiatan(
+          user,
+          assertUUID(params.id, "kegiatan_id"),
+          (body ?? {}) as Partial<Kegiatan>,
+        ),
         requestId,
       ),
     )
 
     .get("/kegiatan/:id/aturan-bukti", async ({ user, params, requestId }) =>
-      envelope(await service.getAturanBukti(user.userId, params.id), requestId),
+      envelope(
+        await service.getAturanBukti(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .put("/kegiatan/:id/aturan-bukti", async ({ user, params, body, requestId }) =>
       envelope(
-        await service.updateAturanBukti(user, params.id, (body ?? {}) as Partial<AturanBukti>),
+        await service.updateAturanBukti(
+          user,
+          assertUUID(params.id, "kegiatan_id"),
+          (body ?? {}) as Partial<AturanBukti>,
+        ),
         requestId,
       ),
     )
 
     .get("/kegiatan/:id/rab/template", async ({ user, params, request }) => {
-      await service.authorizeKegiatan(user.userId, params.id, false);
+      await service.authorizeKegiatan(user.userId, assertUUID(params.id, "kegiatan_id"), false);
       const raw = await generateRABTemplateXLSX();
       const headers = new Headers({
         "Content-Type":
@@ -207,6 +228,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
       return new Response(Buffer.from(raw), { status: 200, headers });
     })
     .post("/kegiatan/:id/rab/import", async ({ user, params, request, requestId }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const form = await request.formData().catch(() => null);
       if (!form) {
@@ -220,14 +242,21 @@ export function createApp(customConfig?: Config, customService?: Service) {
         throw errFileTooLarge("File RAB melebihi batas 5 MB.");
       }
       const raw = new Uint8Array(await file.arrayBuffer());
-      const res = await service.importRAB(user, params.id, file.name, raw);
+      const res = await service.importRAB(user, kegId, file.name, raw);
       return envelope(res, requestId);
     })
     .get("/kegiatan/:id/rab", async ({ user, params, requestId }) =>
-      envelope(await service.listPosRAB(user.userId, params.id), requestId),
+      envelope(
+        await service.listPosRAB(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .post("/kegiatan/:id/rab", async ({ user, params, body, requestId, set }) => {
-      const res = await service.createPosRAB(user, params.id, (body ?? {}) as Partial<PosRAB>);
+      const res = await service.createPosRAB(
+        user,
+        assertUUID(params.id, "kegiatan_id"),
+        (body ?? {}) as Partial<PosRAB>,
+      );
       set.status = 201;
       return envelope(res, requestId);
     })
@@ -235,19 +264,24 @@ export function createApp(customConfig?: Config, customService?: Service) {
       envelope(
         await service.updatePosRAB(
           user,
-          params.id,
-          params.posId,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.posId, "pos_rab_id"),
           (body ?? {}) as Partial<PosRAB>,
         ),
         requestId,
       ),
     )
     .delete("/kegiatan/:id/rab/:posId", async ({ user, params, requestId }) => {
-      await service.deletePosRAB(user, params.id, params.posId);
+      await service.deletePosRAB(
+        user,
+        assertUUID(params.id, "kegiatan_id"),
+        assertUUID(params.posId, "pos_rab_id"),
+      );
       return envelope({ deleted: true }, requestId);
     })
 
     .post("/kegiatan/:id/bukti", async ({ user, params, request, requestId, set }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const form = await request.formData().catch(() => null);
       if (!form) {
@@ -276,34 +310,43 @@ export function createApp(customConfig?: Config, customService?: Service) {
           throw errFileTooLarge("Ukuran file melebihi batas maksimum 5 MB.");
         }
         const raw = new Uint8Array(await f.arrayBuffer());
-        uploaded.push(await service.uploadBukti(user, params.id, f.name, raw, meta));
+        uploaded.push(await service.uploadBukti(user, kegId, f.name, raw, meta));
       }
       set.status = 201;
       return envelope(uploaded, requestId);
     })
     .get("/kegiatan/:id/bukti", async ({ user, params, requestId }) =>
-      envelope(await service.listBukti(user.userId, params.id), requestId),
+      envelope(
+        await service.listBukti(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .get("/kegiatan/:id/bukti/:buktiId/signed-url", async ({ user, params, requestId }) => {
       const signed_url = await service.getBuktiSignedUrl(
         user.userId,
-        params.id,
-        params.buktiId,
+        assertUUID(params.id, "kegiatan_id"),
+        assertUUID(params.buktiId, "bukti_id"),
       );
       return envelope({ signed_url, expires_in_sec: 900 }, requestId);
     })
     .delete("/kegiatan/:id/bukti/:buktiId", async ({ user, params, requestId }) => {
-      await service.deleteBukti(user, params.id, params.buktiId);
+      await service.deleteBukti(
+        user,
+        assertUUID(params.id, "kegiatan_id"),
+        assertUUID(params.buktiId, "bukti_id"),
+      );
       return envelope({ deleted: true }, requestId);
     })
     .post(
       "/kegiatan/:id/bukti/:buktiId/manual-transaksi",
       async ({ user, params, body, requestId, set }) => {
+        const b = (body ?? {}) as Partial<Transaksi>;
+        if (b.pos_rab_id) assertUUID(b.pos_rab_id, "pos_rab_id");
         const res = await service.createManualTransaksi(
           user,
-          params.id,
-          params.buktiId,
-          (body ?? {}) as Partial<Transaksi>,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.buktiId, "bukti_id"),
+          b,
         );
         set.status = 201;
         return envelope(res, requestId);
@@ -311,11 +354,12 @@ export function createApp(customConfig?: Config, customService?: Service) {
     )
 
     .post("/kegiatan/:id/agent/runs", async ({ user, params, body, request, requestId, set }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { instruksi?: string; mode?: string };
       const sesi = await service.startAgentRun(
         user,
-        params.id,
+        kegId,
         b.instruksi ?? "",
         b.mode ?? "",
         request.headers.get("idempotency-key") ?? "",
@@ -331,10 +375,16 @@ export function createApp(customConfig?: Config, customService?: Service) {
       );
     })
     .get("/agent/runs/:runId", async ({ user, params, requestId }) =>
-      envelope(await service.getAgentRun(user.userId, params.runId), requestId),
+      envelope(
+        await service.getAgentRun(user.userId, assertUUID(params.runId, "run_id")),
+        requestId,
+      ),
     )
     .get("/agent/runs/:runId/events", async ({ user, params, request }) => {
-      const { sesi, eksekusi_tool } = await service.getAgentRun(user.userId, params.runId);
+      const { sesi, eksekusi_tool } = await service.getAgentRun(
+        user.userId,
+        assertUUID(params.runId, "run_id"),
+      );
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         start(controller) {
@@ -379,28 +429,43 @@ export function createApp(customConfig?: Config, customService?: Service) {
     })
 
     .get("/kegiatan/:id/transaksi", async ({ user, params, requestId }) =>
-      envelope(await service.listTransaksi(user.userId, params.id), requestId),
-    )
-    .patch("/kegiatan/:id/transaksi/:txId", async ({ user, params, body, requestId }) =>
       envelope(
-        await service.updateTransaksi(
-          user,
-          params.id,
-          params.txId,
-          (body ?? {}) as Partial<Transaksi>,
-        ),
+        await service.listTransaksi(user.userId, assertUUID(params.id, "kegiatan_id")),
         requestId,
       ),
     )
+    .patch("/kegiatan/:id/transaksi/:txId", async ({ user, params, body, requestId }) => {
+      const b = (body ?? {}) as Partial<Transaksi>;
+      if (b.pos_rab_id) assertUUID(b.pos_rab_id, "pos_rab_id");
+      return envelope(
+        await service.updateTransaksi(
+          user,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.txId, "transaksi_id"),
+          b,
+        ),
+        requestId,
+      );
+    })
     .post("/kegiatan/:id/transaksi/:txId/split", async ({ user, params, body, requestId }) => {
       const b = (body ?? {}) as { parts?: Array<Partial<Transaksi>> };
+      const parts = b.parts ?? [];
+      for (const pt of parts) {
+        if (pt.pos_rab_id) assertUUID(pt.pos_rab_id, "pos_rab_id");
+      }
       return envelope(
-        await service.splitTransaksi(user, params.id, params.txId, b.parts ?? []),
+        await service.splitTransaksi(
+          user,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.txId, "transaksi_id"),
+          parts,
+        ),
         requestId,
       );
     })
 
     .post("/kegiatan/:id/gates/1/decide", async ({ user, params, body, request, requestId, set }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as {
         setujui_otomatis_keyakinan_tinggi?: boolean;
@@ -408,7 +473,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
       };
       const res = await service.decideGate1(
         user,
-        params.id,
+        kegId,
         request.headers.get("idempotency-key") ?? "",
         Boolean(b.setujui_otomatis_keyakinan_tinggi),
         b.catatan ?? "",
@@ -418,15 +483,18 @@ export function createApp(customConfig?: Config, customService?: Service) {
     })
 
     .get("/kegiatan/:id/temuan", async ({ user, params, requestId }) =>
-      envelope(await service.listTemuan(user.userId, params.id), requestId),
+      envelope(
+        await service.listTemuan(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .patch("/kegiatan/:id/temuan/:temuanId", async ({ user, params, body, requestId }) => {
       const b = (body ?? {}) as { keputusan?: string; alasan?: string };
       return envelope(
         await service.decideTemuan(
           user,
-          params.id,
-          params.temuanId,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.temuanId, "temuan_id"),
           b.keputusan ?? "",
           b.alasan ?? "",
         ),
@@ -434,20 +502,28 @@ export function createApp(customConfig?: Config, customService?: Service) {
       );
     })
     .post("/kegiatan/:id/gates/2/decide", async ({ user, params, body, request, requestId, set }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { keputusan_temuan?: Gate2TemuanDecision[] };
+      const decisions = (b.keputusan_temuan ?? []).map((d) => ({
+        ...d,
+        temuan_id: assertUUID(d.temuan_id, "temuan_id"),
+      }));
       const res = await service.decideGate2(
         user,
-        params.id,
+        kegId,
         request.headers.get("idempotency-key") ?? "",
-        b.keputusan_temuan ?? [],
+        decisions,
       );
       set.status = 202;
       return envelope(res, requestId);
     })
 
     .get("/kegiatan/:id/klarifikasi", async ({ user, params, requestId }) =>
-      envelope(await service.listKlarifikasi(user.userId, params.id), requestId),
+      envelope(
+        await service.listKlarifikasi(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .patch("/kegiatan/:id/klarifikasi/:kId", async ({ user, params, body, requestId }) => {
       const b = (body ?? {}) as {
@@ -458,8 +534,8 @@ export function createApp(customConfig?: Config, customService?: Service) {
       return envelope(
         await service.updateKlarifikasi(
           user,
-          params.id,
-          params.kId,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.kId, "klarifikasi_id"),
           b.status ?? "",
           b.sent_channel ?? "",
           b.catatan_balasan ?? "",
@@ -469,23 +545,38 @@ export function createApp(customConfig?: Config, customService?: Service) {
     })
 
     .get("/kegiatan/:id/dokumen", async ({ user, params, requestId }) =>
-      envelope(await service.listDokumen(user.userId, params.id), requestId),
+      envelope(
+        await service.listDokumen(user.userId, assertUUID(params.id, "kegiatan_id")),
+        requestId,
+      ),
     )
     .get("/kegiatan/:id/dokumen/:docId/preview", async ({ user, params, requestId }) =>
-      envelope(await service.previewDokumen(user.userId, params.id, params.docId), requestId),
+      envelope(
+        await service.previewDokumen(
+          user.userId,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.docId, "dokumen_id"),
+        ),
+        requestId,
+      ),
     )
     .get("/kegiatan/:id/dokumen/:docId/download", async ({ user, params, requestId }) =>
       envelope(
-        await service.downloadDokumenSignedUrl(user.userId, params.id, params.docId),
+        await service.downloadDokumenSignedUrl(
+          user.userId,
+          assertUUID(params.id, "kegiatan_id"),
+          assertUUID(params.docId, "dokumen_id"),
+        ),
         requestId,
       ),
     )
     .post("/kegiatan/:id/gates/3/decide", async ({ user, params, body, request, requestId, set }) => {
+      const kegId = assertUUID(params.id, "kegiatan_id");
       enforceExpensiveLimit(user.userId);
       const b = (body ?? {}) as { aksi?: string; catatan?: string };
       const res = await service.decideGate3(
         user,
-        params.id,
+        kegId,
         request.headers.get("idempotency-key") ?? "",
         b.aksi ?? "",
         b.catatan ?? "",
@@ -499,7 +590,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
       envelope(
         await service.listAuditLogs(
           user.userId,
-          params.id,
+          assertUUID(params.id, "kegiatan_id"),
           (query.aktor_tipe as string) || "",
           (query.kategori as string) || "",
           (query.q as string) || "",

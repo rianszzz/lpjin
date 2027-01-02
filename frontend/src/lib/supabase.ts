@@ -16,7 +16,16 @@ export function getSupabaseClient(): Promise<SupabaseClient | null> {
   if (!isSupabaseConfigured) return Promise.resolve(null);
   if (!clientPromise) {
     clientPromise = import('@supabase/supabase-js')
-      .then(({ createClient }) => createClient(supabaseUrl, supabaseAnonKey))
+      .then(({ createClient }) =>
+        createClient(supabaseUrl, supabaseAnonKey, {
+          auth: {
+            flowType: 'pkce',
+            autoRefreshToken: true,
+            persistSession: true,
+            detectSessionInUrl: true,
+          },
+        }),
+      )
       .catch(() => {
         clientPromise = null;
         return null;

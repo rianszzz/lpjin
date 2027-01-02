@@ -8,6 +8,9 @@ import { ScrollToTop } from './lib/meta';
 import { LandingPage } from './pages/LandingPage';
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+const AuthCallbackPage = lazy(() =>
+  import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
+);
 const SkenarioPage = lazy(() => import('./pages/SkenarioPage').then((m) => ({ default: m.SkenarioPage })));
 const SimulasiRABPage = lazy(() => import('./pages/SimulasiRABPage').then((m) => ({ default: m.SimulasiRABPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
@@ -67,6 +70,7 @@ export const App: React.FC = () => (
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
             <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route path="/skenario" element={<SkenarioPage />} />
             <Route path="/simulasi-rab" element={<SimulasiRABPage />} />
             <Route path="/privasi" element={<LegalPage kind="privacy" />} />

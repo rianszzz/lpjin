@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatRupiah, formatTimeWIB } from '../lib/format';
+import { validateSafeText } from '../lib/sanitize';
 import { HoldConfirmButton, Modal, StatePanel } from '../components/Primitives';
 import { IconCheck, IconCheckCircle, IconDocument, IconDownload, IconLock } from '../components/Icons';
 import { useToast } from '../components/Toast';
@@ -25,7 +26,25 @@ export const Gerbang3Page: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const { session, activeOrg, kegiatanList, posRAB, transaksiList, dokumenList, decideGate3 } = useAppStore();
+  const {
+    session,
+    activeOrg,
+    kegiatanList,
+    posRAB,
+    transaksiList,
+    dokumenList,
+    detailLoading,
+    detailError,
+    loadKegiatanDetail,
+    getDokumenDownloadUrl,
+    decideGate3,
+  } = useAppStore();
+
+  useEffect(() => {
+    if (id) {
+      void loadKegiatanDetail(id);
+    }
+  }, [id, loadKegiatanDetail]);
 
   const activeKegiatan = kegiatanList.find((k) => k.id === id) || kegiatanList[0];
   const isBendahara = session?.peran === 'bendahara';
@@ -36,6 +55,7 @@ export const Gerbang3Page: React.FC = () => {
   const [catatanRevisi, setCatatanRevisi] = useState('');
   const [revErr, setRevErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const approvedTx = transaksiList.filter(
     (t) => t.status_gerbang_1 === 'disetujui' || t.status_gerbang_1 === 'dikoreksi',
@@ -45,6 +65,8 @@ export const Gerbang3Page: React.FC = () => {
 
   const latestVersion = dokumenList.reduce((m, d) => Math.max(m, d.versi), 0);
   const latestDocs = dokumenList.filter((d) => d.versi === latestVersion);
+  const latestXlsx = latestDocs.find((d) => d.jenis === 'xlsx');
+  const latestDocx = latestDocs.find((d) => d.jenis === 'docx');
   const canDownload = isFinal || isBendahara;
 
   const previousVersions = useMemo(() => {
@@ -64,7 +86,8 @@ export const Gerbang3Page: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => b.versi - a.versi);
   }, [dokumenList]);
 
-  const exportDemoCSV = () => {
+  const exportFallbackCSV = () => {
+    if (!activeKegiatan) return;
     const header = 'Kode Pos,Nama Pos,Anggaran,Realisasi,Sisa';
     const lines = posRAB.map((r) => {
       const real = approvedTx.filter((t) => t.pos_rab_id === r.id).reduce((s, t) => s + t.total_nominal, 0);
@@ -81,7 +104,8 @@ export const Gerbang3Page: React.FC = () => {
     toast.success('Buku Kas berhasil diunduh.');
   };
 
-  const exportDemoDoc = () => {
+  const exportFallbackDoc = () => {
+    if (!activeKegiatan) return;
     const rabRows = posRAB
       .map((r) => {
         const real = approvedTx.filter((t) => t.pos_rab_id === r.id).reduce((s, t) => s + t.total_nominal, 0);
@@ -181,11 +205,56 @@ export const Gerbang3Page: React.FC = () => {
     toast.success('Dokumen LPJ berhasil diunduh.');
   };
 
+  const handleDownload = async (kind: 'xlsx' | 'docx') => {
+    if (!activeKegiatan) return;
+    const doc = kind === 'xlsx' ? latestXlsx : latestDocx;
+    if (doc) {
+      try {
+        const signedUrl = await getDokumenDownloadUrl(doc.id, activeKegiatan.id);
+        if (signedUrl) {
+          window.open(signedUrl, '_blank', 'noopener,noreferrer');
+          toast.success(kind === 'xlsx' ? 'Mengunduh Buku Kas (.xlsx)...' : 'Mengunduh Dokumen LPJ (.docx)...');
+          return;
+        }
+      } catch {
+        // Lanjut ke ekspor lokal bila signed URL tidak tersedia
+      }
+    }
+    if (kind === 'xlsx') exportFallbackCSV();
+    else exportFallbackDoc();
+  };
+
+  if (detailLoading && !activeKegiatan) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 3: Pratinjau dan Finalisasi">
+        <StatePanel
+          kind="loading"
+          title="Memuat pratinjau dokumen"
+          description="Mengambil dokumen Buku Kas Umum dan draf LPJ kegiatan Anda."
+        />
+      </WorkspaceShell>
+    );
+  }
+
+  if (detailError && !activeKegiatan) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 3: Pratinjau dan Finalisasi">
+        <StatePanel
+          kind="error"
+          title="Gagal memuat data Gerbang 3"
+          description={detailError}
+          actionLabel="Coba lagi"
+          onAction={() => id && void loadKegiatanDetail(id, true)}
+        />
+      </WorkspaceShell>
+    );
+  }
+
   return (
     <WorkspaceShell pageTitle="Gerbang 3: Pratinjau dan Finalisasi">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 3: Pratinjau & Finalisasi</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 3: Pratinjau &amp; Finalisasi</h1>
           <p className="mt-1 text-sm text-ink-secondary">
             Periksa Buku Kas Umum dan draf LPJ sebelum mengunci laporan menjadi final.
           </p>
@@ -205,14 +274,14 @@ export const Gerbang3Page: React.FC = () => {
         )}
       </div>
 
-      {latestVersion === 0 ? (
+      {latestVersion === 0 || !activeKegiatan ? (
         <div className="mt-6">
           <StatePanel
             kind="empty"
             title="Dokumen belum dibuat"
             description="Selesaikan dan setujui Gerbang 2 terlebih dahulu agar sistem menyusun buku kas dan draf LPJ."
             actionLabel="Buka Gerbang 2"
-            onAction={() => navigate(`/kegiatan/${activeKegiatan.id}/gerbang-2`)}
+            onAction={() => activeKegiatan && navigate(`/kegiatan/${activeKegiatan.id}/gerbang-2`)}
           />
         </div>
       ) : (
@@ -232,14 +301,14 @@ export const Gerbang3Page: React.FC = () => {
                 <div className="flex items-center gap-2.5">
                   <IconDocument className="h-5 w-5 shrink-0 text-teal" />
                   <div>
-                    <h2 className="text-base font-bold text-ink">Buku Kas Umum (CSV / Excel)</h2>
+                    <h2 className="text-base font-bold text-ink">Buku Kas Umum (Excel / CSV)</h2>
                     <p className="text-xs text-ink-muted">4 lembar berformula: Ringkasan, Buku Kas, Temuan, Jejak Audit</p>
                   </div>
                 </div>
                 {canDownload && (
                   <button
                     type="button"
-                    onClick={exportDemoCSV}
+                    onClick={() => void handleDownload('xlsx')}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
                   >
                     <IconDownload className="h-3.5 w-3.5" />
@@ -300,7 +369,7 @@ export const Gerbang3Page: React.FC = () => {
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
                       <h2 className="truncate text-base font-bold text-ink">
-                        {isFinal ? 'Dokumen LPJ Final (.doc)' : 'Pratinjau Draf LPJ (.doc)'}
+                        {isFinal ? 'Dokumen LPJ Final (.docx)' : 'Pratinjau Draf LPJ (.docx)'}
                       </h2>
                       <span className="shrink-0 text-xs font-medium text-ink-muted tabular-nums">v{latestVersion}</span>
                     </div>
@@ -310,7 +379,7 @@ export const Gerbang3Page: React.FC = () => {
                 {canDownload && (
                   <button
                     type="button"
-                    onClick={exportDemoDoc}
+                    onClick={() => void handleDownload('docx')}
                     className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
                   >
                     <IconDownload className="h-3.5 w-3.5 shrink-0" />
@@ -331,7 +400,7 @@ export const Gerbang3Page: React.FC = () => {
                 </div>
 
                 <div>
-                  <h4 className="font-bold text-teal">BAB I: Pendahuluan & Ringkasan</h4>
+                  <h4 className="font-bold text-teal">BAB I: Pendahuluan &amp; Ringkasan</h4>
                   <p className="mt-1 text-xs text-ink-secondary">
                     Kegiatan {activeKegiatan.nama} mengelola pagu dana sebesar {formatRupiah(activeKegiatan.pagu_dana)} dengan total realisasi{' '}
                     {formatRupiah(totalRealisasi)} dari {approvedTx.length} transaksi terverifikasi dan saldo akhir {formatRupiah(saldoAkhir)}.
@@ -371,7 +440,7 @@ export const Gerbang3Page: React.FC = () => {
             </section>
           </div>
 
-          {/* Riwayat versi dokumen sebelumnya (jika ada versi superseded) */}
+          {/* Riwayat versi dokumen sebelumnya */}
           {previousVersions.length > 0 && (
             <section className="mt-5 rounded-[8px] border border-border-subtle bg-surface p-5">
               <h2 className="text-base font-bold text-ink">Riwayat versi dokumen</h2>
@@ -411,19 +480,21 @@ export const Gerbang3Page: React.FC = () => {
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => {
                     setCatatanRevisi('');
                     setRevErr(null);
                     setOpenRevision(true);
                   }}
-                  className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-bold text-ink hover:bg-surface-subtle"
+                  className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-bold text-ink hover:bg-surface-subtle disabled:opacity-60"
                 >
                   Minta Revisi
                 </button>
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => setOpenConfirmFinal(true)}
-                  className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
+                  className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
                 >
                   Setujui dan Finalisasi
                 </button>
@@ -437,7 +508,7 @@ export const Gerbang3Page: React.FC = () => {
       <Modal
         open={openConfirmFinal}
         title="Konfirmasi Finalisasi LPJ"
-        onClose={() => setOpenConfirmFinal(false)}
+        onClose={() => !busy && setOpenConfirmFinal(false)}
         hideCloseButton
       >
         <p className="text-sm text-ink-secondary">
@@ -449,30 +520,37 @@ export const Gerbang3Page: React.FC = () => {
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={() => setOpenConfirmFinal(false)}
-            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle disabled:opacity-60"
           >
             Batal
           </button>
           <HoldConfirmButton
-            label="Ya"
+            label={busy ? 'Memfinalisasi...' : 'Ya'}
             durationMs={1500}
-            onConfirm={() => {
-              const err = decideGate3('setuju', undefined, activeKegiatan?.id);
-              if (err) {
-                toast.error(err);
-                return;
+            onConfirm={async () => {
+              if (!activeKegiatan || busy) return;
+              setBusy(true);
+              try {
+                const err = await decideGate3('setuju', undefined, activeKegiatan.id);
+                if (err) {
+                  toast.error(err);
+                  return;
+                }
+                setOpenConfirmFinal(false);
+                setNotice(`Dokumen v${latestVersion} resmi dikunci sebagai final dan siap diserahkan.`);
+                toast.success('Dokumen LPJ resmi dikunci sebagai final.');
+              } finally {
+                setBusy(false);
               }
-              setOpenConfirmFinal(false);
-              setNotice(`Dokumen v${latestVersion} resmi dikunci sebagai final dan siap diserahkan.`);
-              toast.success('Dokumen LPJ resmi dikunci sebagai final.');
             }}
           />
         </div>
       </Modal>
 
       {/* Modal Minta Revisi */}
-      <Modal open={openRevision} title="Minta Revisi Dokumen" onClose={() => setOpenRevision(false)}>
+      <Modal open={openRevision} title="Minta Revisi Dokumen" onClose={() => !busy && setOpenRevision(false)}>
         <p className="text-sm text-ink-secondary">
           Tuliskan bagian yang perlu diperbaiki (minimal 10 karakter). Sistem akan membuat versi baru (v{latestVersion + 1}) tanpa menghapus riwayat versi lama.
         </p>
@@ -487,8 +565,12 @@ export const Gerbang3Page: React.FC = () => {
         <textarea
           id="revision-note-textarea"
           rows={3}
+          maxLength={2000}
           value={catatanRevisi}
-          onChange={(e) => setCatatanRevisi(e.target.value)}
+          onChange={(e) => {
+            setCatatanRevisi(e.target.value);
+            if (revErr) setRevErr(null);
+          }}
           placeholder="Contoh: Tambahkan penjelasan singkat mengenai penyesuaian harga konsumsi pada Bab I."
           className="mt-1.5 w-full rounded-[6px] border border-border-control bg-surface p-3 text-sm"
         />
@@ -498,27 +580,50 @@ export const Gerbang3Page: React.FC = () => {
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={() => setOpenRevision(false)}
-            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle disabled:opacity-60"
           >
             Batal
           </button>
           <button
             type="button"
-            onClick={() => {
-              const err = decideGate3('revisi', catatanRevisi, activeKegiatan?.id);
-              if (err) {
-                setRevErr(err);
-                toast.error(err);
-              } else {
-                setOpenRevision(false);
-                setNotice(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
-                toast.success(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
+            disabled={busy}
+            onClick={async () => {
+              if (!activeKegiatan) return;
+              const vCatatan = validateSafeText(catatanRevisi, 'Catatan revisi', {
+                required: true,
+                maxLen: 2000,
+              });
+              if (!vCatatan.ok) {
+                setRevErr(vCatatan.error);
+                toast.error(vCatatan.error);
+                return;
+              }
+              if (vCatatan.value.length < 10) {
+                const msg = 'Catatan revisi minimal 10 karakter.';
+                setRevErr(msg);
+                toast.error(msg);
+                return;
+              }
+              setBusy(true);
+              try {
+                const err = await decideGate3('revisi', vCatatan.value, activeKegiatan.id);
+                if (err) {
+                  setRevErr(err);
+                  toast.error(err);
+                } else {
+                  setOpenRevision(false);
+                  setNotice(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
+                  toast.success(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
+                }
+              } finally {
+                setBusy(false);
               }
             }}
-            className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
+            className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
           >
-            Susun Versi v{latestVersion + 1}
+            {busy ? 'Menyusun...' : `Susun Versi v${latestVersion + 1}`}
           </button>
         </div>
       </Modal>

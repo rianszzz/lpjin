@@ -781,17 +781,19 @@ const LandingBelowFold: React.FC = () => {
               <div className="px-5 pb-5 text-base leading-relaxed text-ink-secondary sm:px-6">
                 Tim kami membalas pertanyaan atau kendala teknis maksimal dalam 1x24 jam pada hari kerja melalui email{' '}
                 <a
-                  href="mailto:halo@lpjin.id"
+                  href="mailto:ryandraa27@gmail.com"
                   className="font-semibold text-teal underline underline-offset-4 hover:text-teal-deep"
                 >
-                  halo@lpjin.id
+                  ryandraa27@gmail.com
                 </a>{' '}
-                atau telepon{' '}
+                atau Instagram{' '}
                 <a
-                  href="tel:+622178881112"
-                  className="font-semibold text-teal underline underline-offset-4 hover:text-teal-deep tabular-nums"
+                  href="https://www.instagram.com/lpj1in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-teal underline underline-offset-4 hover:text-teal-deep"
                 >
-                  (021) 7888-1112
+                  @lpj1in
                 </a>
                 .
               </div>
@@ -816,10 +818,10 @@ const LandingBelowFold: React.FC = () => {
             <p className="mt-4 text-base leading-relaxed text-ink-secondary">
               Butuh bantuan onboarding organisasi? Tim LPJin membalas maksimal 1x24 jam hari kerja di{' '}
               <a
-                href="mailto:halo@lpjin.id"
+                href="mailto:ryandraa27@gmail.com"
                 className="font-semibold text-teal underline underline-offset-4 hover:text-teal-deep"
               >
-                halo@lpjin.id
+                ryandraa27@gmail.com
               </a>
               .
             </p>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { usePageMeta } from '../lib/meta';
 import { openCookiePreferences } from '../lib/analytics';
 import { Breadcrumbs, PublicFooter, PublicHeader } from '../components/PublicLayout';
+import { IconInstagram, IconMail } from '../components/Icons';
 
 export type LegalKind = 'privacy' | 'terms' | 'cookies' | 'refund';
 
@@ -127,8 +128,8 @@ export const LegalPage: React.FC<{ kind: LegalKind }> = ({ kind }) => {
                     </ul>
                     <p className="mt-3">
                       Kirimkan permintaan melalui email ke{' '}
-                      <a href="mailto:halo@lpjin.id" className="font-semibold text-teal underline">
-                        halo@lpjin.id
+                      <a href="mailto:ryandraa27@gmail.com" className="font-semibold text-teal underline">
+                        ryandraa27@gmail.com
                       </a>
                       . Tim kami memberikan respons maksimal 1x24 jam pada hari kerja.
                     </p>
@@ -255,8 +256,8 @@ export const LegalPage: React.FC<{ kind: LegalKind }> = ({ kind }) => {
                       <li>Pengguna dapat membatalkan langganan kapan saja sebelum periode penagihan berikutnya.</li>
                       <li>Permohonan pengembalian dana dapat diajukan dalam jangka waktu 14 hari kalender sejak tanggal pembayaran pertama.</li>
                       <li>Pengajuan dikirim melalui email ke{' '}
-                        <a href="mailto:halo@lpjin.id" className="font-semibold text-teal underline">
-                          halo@lpjin.id
+                        <a href="mailto:ryandraa27@gmail.com" className="font-semibold text-teal underline">
+                          ryandraa27@gmail.com
                         </a>{' '}
                         dengan mencantumkan email akun dan bukti pembayaran, dengan respons tim dukungan maksimal 1x24 jam pada hari kerja.
                       </li>
@@ -299,16 +300,20 @@ export const LegalPage: React.FC<{ kind: LegalKind }> = ({ kind }) => {
               </p>
               <div className="mt-3 flex flex-col gap-1 text-sm">
                 <a
-                  href="mailto:halo@lpjin.id"
-                  className="inline-flex min-h-[44px] items-center font-semibold text-teal underline"
+                  href="mailto:ryandraa27@gmail.com"
+                  className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-teal underline"
                 >
-                  halo@lpjin.id
+                  <IconMail className="h-4 w-4 shrink-0" />
+                  <span>ryandraa27@gmail.com</span>
                 </a>
                 <a
-                  href="tel:+622178881112"
-                  className="inline-flex min-h-[44px] items-center font-semibold text-ink hover:text-teal tabular-nums"
+                  href="https://www.instagram.com/lpj1in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-ink hover:text-teal"
                 >
-                  (021) 7888-1112
+                  <IconInstagram className="h-4 w-4 shrink-0 text-teal" />
+                  <span>@lpj1in</span>
                 </a>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-ink-secondary">

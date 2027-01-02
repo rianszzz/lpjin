@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
-import { buildMailtoLink, buildWhatsAppLink, formatRupiah } from '../lib/format';
+import { formatRupiah } from '../lib/format';
+import { safeMailtoHref, safeWhatsAppHref, validateSafeText } from '../lib/sanitize';
 import { Modal, StatePanel } from '../components/Primitives';
 import {
   IconAlert,
@@ -49,11 +50,20 @@ export const Gerbang2Page: React.FC = () => {
     transaksiList,
     temuanList,
     klarifikasiList,
+    detailLoading,
+    detailError,
+    loadKegiatanDetail,
     overridePosRAB,
     decideTemuan,
     approveGate2AndBuildDocs,
     updateKlarifikasiStatus,
   } = useAppStore();
+
+  useEffect(() => {
+    if (id) {
+      void loadKegiatanDetail(id);
+    }
+  }, [id, loadKegiatanDetail]);
 
   const activeKegiatan = kegiatanList.find((k) => k.id === id) || kegiatanList[0];
   const isBendahara = session?.peran === 'bendahara';
@@ -65,6 +75,7 @@ export const Gerbang2Page: React.FC = () => {
   const [rejectErr, setRejectErr] = useState<string | null>(null);
   const [gateErr, setGateErr] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const ambiguousTx = transaksiList.filter(
     (t) => (t.status_gerbang_1 === 'disetujui' || t.status_gerbang_1 === 'dikoreksi') && t.status_cocok_rab === 'ambigu',
@@ -109,7 +120,7 @@ export const Gerbang2Page: React.FC = () => {
         throw new Error('Papan klip tidak tersedia pada peramban ini.');
       }
       await navigator.clipboard.writeText(kl.draf_pesan);
-      const err = updateKlarifikasiStatus(kl.id, 'terkirim', 'copy', undefined, activeKegiatan?.id);
+      const err = await updateKlarifikasiStatus(kl.id, 'terkirim', 'copy', undefined, activeKegiatan?.id);
       if (err) {
         toast.error(err);
         return;
@@ -121,10 +132,36 @@ export const Gerbang2Page: React.FC = () => {
     }
   };
 
+  if (detailLoading && !activeKegiatan) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 2: Kepatuhan RAB">
+        <StatePanel
+          kind="loading"
+          title="Memuat hasil pemeriksaan kepatuhan"
+          description="Mengambil temuan aturan bukti, pemetaan RAB, dan draf klarifikasi."
+        />
+      </WorkspaceShell>
+    );
+  }
+
+  if (detailError && !activeKegiatan) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 2: Kepatuhan RAB">
+        <StatePanel
+          kind="error"
+          title="Gagal memuat data Gerbang 2"
+          description={detailError}
+          actionLabel="Coba lagi"
+          onAction={() => id && void loadKegiatanDetail(id, true)}
+        />
+      </WorkspaceShell>
+    );
+  }
+
   return (
     <WorkspaceShell pageTitle="Gerbang 2: Kepatuhan RAB">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 2: Kepatuhan RAB & Klarifikasi</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 2: Kepatuhan RAB &amp; Klarifikasi</h1>
         <p className="mt-1 text-sm text-ink-secondary">
           Periksa temuan aturan bukti, tentukan pos RAB yang masih ambigu, dan tinjau draf pesan klarifikasi sebelum menyusun buku kas serta LPJ.
         </p>
@@ -209,20 +246,29 @@ export const Gerbang2Page: React.FC = () => {
                 <select
                   id={`pos-${tx.id}`}
                   aria-label={`Pilih Pos RAB untuk ${tx.kode_bukti}`}
-                  disabled={!isBendahara || isFinal}
+                  disabled={!isBendahara || isFinal || busy}
                   defaultValue=""
-                  onChange={(e) => {
-                    if (e.target.value === '__outside__') {
-                      overridePosRAB(tx.id, null);
-                      toast.success(`${tx.kode_bukti} ditandai di luar Pos RAB.`);
-                    } else if (e.target.value) {
-                      const chosen = posRAB.find((r) => r.id === e.target.value);
-                      overridePosRAB(tx.id, e.target.value);
-                      toast.success(
-                        chosen
-                          ? `${tx.kode_bukti} dipetakan ke ${chosen.kode_pos} (${chosen.nama_pos}).`
-                          : 'Pemetaan Pos RAB berhasil disimpan.',
-                      );
+                  onChange={async (e) => {
+                    const val = e.target.value;
+                    if (!val || !activeKegiatan) return;
+                    setBusy(true);
+                    try {
+                      if (val === '__outside__') {
+                        await overridePosRAB(tx.id, null, activeKegiatan.id);
+                        toast.success(`${tx.kode_bukti} ditandai di luar Pos RAB.`);
+                      } else {
+                        const chosen = posRAB.find((r) => r.id === val);
+                        await overridePosRAB(tx.id, val, activeKegiatan.id);
+                        toast.success(
+                          chosen
+                            ? `${tx.kode_bukti} dipetakan ke ${chosen.kode_pos} (${chosen.nama_pos}).`
+                            : 'Pemetaan Pos RAB berhasil disimpan.',
+                        );
+                      }
+                    } catch (err) {
+                      toast.error(err instanceof Error && err.message ? err.message : 'Gagal memperbarui Pos RAB.');
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                   className="min-h-[44px] w-full max-w-full rounded-[6px] border border-border-control bg-surface px-3 text-sm font-semibold text-ink sm:w-auto"
@@ -306,29 +352,40 @@ export const Gerbang2Page: React.FC = () => {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        const err = decideTemuan(tm.id, 'diterima');
-                        if (err) toast.error(err);
-                        else toast.success(`Temuan ${tm.kode_aturan} (${tm.kode_bukti}) diterima.`);
+                      disabled={busy}
+                      onClick={async () => {
+                        if (!activeKegiatan) return;
+                        setBusy(true);
+                        try {
+                          const err = await decideTemuan(tm.id, 'diterima', undefined, activeKegiatan.id);
+                          if (err) toast.error(err);
+                          else toast.success(`Temuan ${tm.kode_aturan} (${tm.kode_bukti}) diterima.`);
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
-                      className="min-h-[44px] rounded-[6px] bg-teal px-4 text-xs font-bold text-white hover:bg-teal-deep"
+                      className="min-h-[44px] rounded-[6px] bg-teal px-4 text-xs font-bold text-white hover:bg-teal-deep disabled:opacity-60"
                     >
                       Terima Temuan
                     </button>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => {
                         setRejectModalId(tm.id);
                         setRejectReason('');
                         setRejectErr(null);
                       }}
-                      className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
+                      className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle disabled:opacity-60"
                     >
                       Tolak (Wajib Alasan)
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate(`/kegiatan/${activeKegiatan.id}/gerbang-1?bukti=${tm.kode_bukti}`)}
+                      onClick={() =>
+                        activeKegiatan &&
+                        navigate(`/kegiatan/${activeKegiatan.id}/gerbang-1?bukti=${encodeURIComponent(tm.kode_bukti)}`)
+                      }
                       className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle"
                     >
                       Koreksi Data
@@ -347,9 +404,8 @@ export const Gerbang2Page: React.FC = () => {
           <h2 className="text-base font-bold text-ink">Draf Pesan Klarifikasi ke Panitia</h2>
           {klarifikasiList.map((kl) => {
             const locked = kl.status === 'draft_terkunci';
-            const isDemoContact = Boolean(kl.email_panitia?.endsWith('.local'));
-            const waHref = buildWhatsAppLink(kl.kontak_wa, kl.draf_pesan);
-            const mailHref = buildMailtoLink(kl.email_panitia, kl.subjek_email, kl.draf_pesan);
+            const waHref = safeWhatsAppHref(kl.kontak_wa, kl.draf_pesan);
+            const mailHref = safeMailtoHref(kl.email_panitia, kl.subjek_email, kl.draf_pesan);
 
             return (
               <div key={kl.id} className="rounded-[8px] border border-border-subtle bg-surface p-5">
@@ -389,61 +445,47 @@ export const Gerbang2Page: React.FC = () => {
                         {copiedId === kl.id ? 'Pesan Disalin' : 'Salin Pesan'}
                       </button>
 
-                      {waHref &&
-                        (isDemoContact ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const err = updateKlarifikasiStatus(kl.id, 'terkirim', 'whatsapp', undefined, activeKegiatan?.id);
-                              if (err) toast.error(err);
-                              else toast.success('Simulasi pengiriman dicatat (kontak demo tidak dikirim keluar).');
-                            }}
-                            className="inline-flex min-h-[44px] items-center rounded-[6px] border border-teal px-4 text-xs font-bold text-teal hover:bg-teal-tint"
-                          >
-                            Kirim via WhatsApp
-                          </button>
-                        ) : (
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => {
-                              const err = updateKlarifikasiStatus(kl.id, 'terkirim', 'whatsapp', undefined, activeKegiatan?.id);
-                              if (err) toast.error(err);
-                              else toast.success('WhatsApp dibuka dan status pengiriman dicatat.');
-                            }}
-                            className="inline-flex min-h-[44px] items-center rounded-[6px] border border-teal px-4 text-xs font-bold text-teal hover:bg-teal-tint"
-                          >
-                            Kirim via WhatsApp
-                          </a>
-                        ))}
+                      {waHref && (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={async () => {
+                            const err = await updateKlarifikasiStatus(
+                              kl.id,
+                              'terkirim',
+                              'whatsapp',
+                              undefined,
+                              activeKegiatan?.id,
+                            );
+                            if (err) toast.error(err);
+                            else toast.success('WhatsApp dibuka dan status pengiriman dicatat.');
+                          }}
+                          className="inline-flex min-h-[44px] items-center rounded-[6px] border border-teal px-4 text-xs font-bold text-teal hover:bg-teal-tint"
+                        >
+                          Kirim via WhatsApp
+                        </a>
+                      )}
 
-                      {mailHref &&
-                        (isDemoContact ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const err = updateKlarifikasiStatus(kl.id, 'terkirim', 'email', undefined, activeKegiatan?.id);
-                              if (err) toast.error(err);
-                              else toast.success('Simulasi pengiriman dicatat (kontak demo tidak dikirim keluar).');
-                            }}
-                            className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
-                          >
-                            Kirim via Email
-                          </button>
-                        ) : (
-                          <a
-                            href={mailHref}
-                            onClick={() => {
-                              const err = updateKlarifikasiStatus(kl.id, 'terkirim', 'email', undefined, activeKegiatan?.id);
-                              if (err) toast.error(err);
-                              else toast.success('Aplikasi email dibuka dan status pengiriman dicatat.');
-                            }}
-                            className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
-                          >
-                            Kirim via Email
-                          </a>
-                        ))}
+                      {mailHref && (
+                        <a
+                          href={mailHref}
+                          onClick={async () => {
+                            const err = await updateKlarifikasiStatus(
+                              kl.id,
+                              'terkirim',
+                              'email',
+                              undefined,
+                              activeKegiatan?.id,
+                            );
+                            if (err) toast.error(err);
+                            else toast.success('Aplikasi email dibuka dan status pengiriman dicatat.');
+                          }}
+                          className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-4 text-xs font-bold text-ink hover:bg-surface-subtle"
+                        >
+                          Kirim via Email
+                        </a>
+                      )}
                     </>
                   )}
                 </div>
@@ -474,27 +516,33 @@ export const Gerbang2Page: React.FC = () => {
         </div>
         <button
           type="button"
-          disabled={!canCloseGate2}
-          onClick={() => {
-            const err = approveGate2AndBuildDocs(activeKegiatan?.id);
-            if (err) {
-              setGateErr(err);
-              toast.error(err);
-            } else {
-              setGateErr(null);
-              toast.success('Gerbang 2 disetujui. Buku kas dan draf LPJ berhasil disusun.');
-              navigate(`/kegiatan/${activeKegiatan.id}/gerbang-3`);
+          disabled={!canCloseGate2 || busy || !activeKegiatan}
+          onClick={async () => {
+            if (!activeKegiatan) return;
+            setBusy(true);
+            try {
+              const err = await approveGate2AndBuildDocs(activeKegiatan.id);
+              if (err) {
+                setGateErr(err);
+                toast.error(err);
+              } else {
+                setGateErr(null);
+                toast.success('Gerbang 2 disetujui. Buku kas dan draf LPJ berhasil disusun.');
+                navigate(`/kegiatan/${activeKegiatan.id}/gerbang-3`);
+              }
+            } finally {
+              setBusy(false);
             }
           }}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:cursor-not-allowed disabled:opacity-50"
         >
           {!canCloseGate2 && <IconLock className="h-4 w-4" />}
-          <span>Setujui Gerbang 2 & Susun Dokumen</span>
+          <span>{busy ? 'Menyusun Dokumen...' : 'Setujui Gerbang 2 & Susun Dokumen'}</span>
         </button>
       </div>
 
       {/* Modal Tolak Temuan (Wajib alasan minimal 10 karakter) */}
-      <Modal open={rejectModalId !== null} title="Alasan Penolakan Temuan" onClose={() => setRejectModalId(null)}>
+      <Modal open={rejectModalId !== null} title="Alasan Penolakan Temuan" onClose={() => !busy && setRejectModalId(null)}>
         <p className="text-sm text-ink-secondary">
           Setiap penolakan temuan dicatat pada Jejak Audit. Tuliskan alasan minimal 10 karakter.
         </p>
@@ -509,8 +557,12 @@ export const Gerbang2Page: React.FC = () => {
         <textarea
           id="reject-reason-textarea"
           rows={3}
+          maxLength={2000}
           value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
+          onChange={(e) => {
+            setRejectReason(e.target.value);
+            if (rejectErr) setRejectErr(null);
+          }}
           placeholder="Contoh: Selisih Rp5.000/kotak telah disetujui ketua pelaksana karena kenaikan harga bahan."
           className="mt-1.5 w-full rounded-[6px] border border-border-control bg-surface p-3 text-sm"
         />
@@ -520,27 +572,49 @@ export const Gerbang2Page: React.FC = () => {
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={() => setRejectModalId(null)}
-            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle disabled:opacity-60"
           >
             Batal
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!rejectModalId) return;
-              const err = decideTemuan(rejectModalId, 'ditolak', rejectReason);
-              if (err) {
-                setRejectErr(err);
-                toast.error(err);
-              } else {
-                setRejectModalId(null);
-                toast.success('Penolakan temuan dicatat pada Jejak Audit.');
+            disabled={busy}
+            onClick={async () => {
+              if (!rejectModalId || !activeKegiatan) return;
+              const vReason = validateSafeText(rejectReason, 'Alasan penolakan', {
+                required: true,
+                maxLen: 2000,
+              });
+              if (!vReason.ok) {
+                setRejectErr(vReason.error);
+                toast.error(vReason.error);
+                return;
+              }
+              if (vReason.value.length < 10) {
+                const msg = 'Menolak temuan wajib menyertakan alasan minimal 10 karakter.';
+                setRejectErr(msg);
+                toast.error(msg);
+                return;
+              }
+              setBusy(true);
+              try {
+                const err = await decideTemuan(rejectModalId, 'ditolak', vReason.value, activeKegiatan.id);
+                if (err) {
+                  setRejectErr(err);
+                  toast.error(err);
+                } else {
+                  setRejectModalId(null);
+                  toast.success('Penolakan temuan dicatat pada Jejak Audit.');
+                }
+              } finally {
+                setBusy(false);
               }
             }}
-            className="min-h-[44px] rounded-[6px] bg-danger px-4 text-sm font-bold text-white"
+            className="min-h-[44px] rounded-[6px] bg-danger px-4 text-sm font-bold text-white disabled:opacity-60"
           >
-            Simpan Penolakan
+            {busy ? 'Menyimpan...' : 'Simpan Penolakan'}
           </button>
         </div>
       </Modal>

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatTimeWIB } from '../lib/format';
+import { validateSafeText } from '../lib/sanitize';
 import { Modal, StatePanel } from '../components/Primitives';
 import type { JejakAudit } from '../lib/types';
 
@@ -40,26 +42,62 @@ function kategoriDotClass(kategori: JejakAudit['kategori']): string {
 }
 
 export const AuditPage: React.FC = () => {
-  const { auditLogs } = useAppStore();
+  const { id } = useParams();
+  const { auditLogs, detailLoading, detailError, loadKegiatanDetail } = useAppStore();
   const [aktorFilter, setAktorFilter] = useState<'semua' | 'agen' | 'bendahara'>('semua');
   const [kategori, setKategori] = useState<'semua' | JejakAudit['kategori']>('semua');
   const [query, setQuery] = useState('');
+  const [queryError, setQueryError] = useState<string | null>(null);
   const [selectedDiff, setSelectedDiff] = useState<JejakAudit | null>(null);
+
+  useEffect(() => {
+    if (id) {
+      void loadKegiatanDetail(id);
+    }
+  }, [id, loadKegiatanDetail]);
+
+  const validatedQuery = validateSafeText(query, 'Kata kunci pencarian', { maxLen: 200 });
+  const safeSearch = validatedQuery.ok ? validatedQuery.value.toLowerCase() : '';
 
   const filtered = auditLogs.filter((a) => {
     if (aktorFilter !== 'semua' && a.aktor_tipe !== aktorFilter) return false;
     if (kategori !== 'semua' && a.kategori !== kategori) return false;
-    if (query.trim()) {
-      const q = query.toLowerCase();
+    if (safeSearch) {
       return (
-        a.ringkasan.toLowerCase().includes(q) ||
-        a.aksi.toLowerCase().includes(q) ||
-        a.aktor_label.toLowerCase().includes(q) ||
-        kategoriLabel(a.kategori).toLowerCase().includes(q)
+        a.ringkasan.toLowerCase().includes(safeSearch) ||
+        a.aksi.toLowerCase().includes(safeSearch) ||
+        a.aktor_label.toLowerCase().includes(safeSearch) ||
+        kategoriLabel(a.kategori).toLowerCase().includes(safeSearch)
       );
     }
     return true;
   });
+
+  if (detailLoading && auditLogs.length === 0) {
+    return (
+      <WorkspaceShell pageTitle="Jejak Audit">
+        <StatePanel
+          kind="loading"
+          title="Memuat jejak audit"
+          description="Mengambil catatan kronologis permanen untuk kegiatan ini."
+        />
+      </WorkspaceShell>
+    );
+  }
+
+  if (detailError && auditLogs.length === 0) {
+    return (
+      <WorkspaceShell pageTitle="Jejak Audit">
+        <StatePanel
+          kind="error"
+          title="Gagal memuat jejak audit"
+          description={detailError}
+          actionLabel="Coba lagi"
+          onAction={() => id && void loadKegiatanDetail(id, true)}
+        />
+      </WorkspaceShell>
+    );
+  }
 
   return (
     <WorkspaceShell pageTitle="Jejak Audit">
@@ -110,19 +148,37 @@ export const AuditPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="w-full lg:max-w-xs">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const res = validateSafeText(query, 'Kata kunci pencarian', { maxLen: 200 });
+            setQueryError(res.ok ? null : res.error);
+          }}
+          className="w-full lg:max-w-xs"
+        >
           <label htmlFor="audit-search" className="sr-only">
             Cari jejak audit
           </label>
           <input
             id="audit-search"
             type="search"
+            maxLength={200}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setQuery(next);
+              const res = validateSafeText(next, 'Kata kunci pencarian', { maxLen: 200 });
+              setQueryError(res.ok ? null : res.error);
+            }}
             placeholder="Cari ringkasan, kode bukti, atau pelaku..."
             className="min-h-[44px] w-full rounded-[6px] border border-border-control bg-surface px-3 text-sm"
           />
-        </div>
+          {queryError && (
+            <p role="alert" className="mt-1.5 text-xs font-semibold text-danger-text">
+              {queryError}
+            </p>
+          )}
+        </form>
       </div>
 
       <div className="mt-5">
@@ -136,6 +192,7 @@ export const AuditPage: React.FC = () => {
               setAktorFilter('semua');
               setKategori('semua');
               setQuery('');
+              setQueryError(null);
             }}
           />
         ) : (

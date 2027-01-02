@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { openCookiePreferences } from '../lib/analytics';
-import { BrandLogo, IconClose, IconMail, IconMenu, IconPhone } from './Icons';
+import { BrandLogo, IconClose, IconInstagram, IconMail, IconMenu } from './Icons';
 
 export interface BreadcrumbItem {
   label: string;
@@ -275,20 +275,22 @@ export const PublicFooter: React.FC = () => {
             <ul className="mt-4 space-y-1 text-base text-white/80">
               <li>
                 <a
-                  href="mailto:halo@lpjin.id"
+                  href="mailto:ryandraa27@gmail.com"
                   className="focus-on-dark inline-flex min-h-[44px] items-center gap-2.5 hover:text-white"
                 >
                   <IconMail className="h-4 w-4 shrink-0 text-[#8EE3C8]" />
-                  <span>halo@lpjin.id</span>
+                  <span>ryandraa27@gmail.com</span>
                 </a>
               </li>
               <li>
                 <a
-                  href="tel:+622178881112"
+                  href="https://www.instagram.com/lpj1in"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="focus-on-dark inline-flex min-h-[44px] items-center gap-2.5 hover:text-white"
                 >
-                  <IconPhone className="h-4 w-4 shrink-0 text-[#8EE3C8]" />
-                  <span className="tabular-nums">(021) 7888-1112</span>
+                  <IconInstagram className="h-4 w-4 shrink-0 text-[#8EE3C8]" />
+                  <span>@lpj1in</span>
                 </a>
               </li>
             </ul>

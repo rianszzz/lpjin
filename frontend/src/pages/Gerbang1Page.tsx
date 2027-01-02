@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatRupiah } from '../lib/format';
+import { safeImageUrl, validateSafeText } from '../lib/sanitize';
 import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
 import { IconAlert, IconRotate } from '../components/Icons';
 import { useToast } from '../components/Toast';
@@ -32,12 +33,22 @@ export const Gerbang1Page: React.FC = () => {
     kegiatanList,
     buktiList,
     transaksiList,
+    detailLoading,
+    detailError,
+    loadKegiatanDetail,
+    getBuktiSignedUrl,
     updateTransaksi,
     splitTransaksi,
     createManualTransaksi,
     approveCleanBatchGate1,
     approveGate1AndAnalyze,
   } = useAppStore();
+
+  useEffect(() => {
+    if (id) {
+      void loadKegiatanDetail(id);
+    }
+  }, [id, loadKegiatanDetail]);
 
   const activeKegiatan = kegiatanList.find((k) => k.id === id) || kegiatanList[0];
   const isBendahara = session?.peran === 'bendahara';
@@ -74,6 +85,14 @@ export const Gerbang1Page: React.FC = () => {
   const [rotation, setRotation] = useState(0);
   const [gateError, setGateError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Sync default selection once live data finishes loading
+  useEffect(() => {
+    if (!selectedId && defaultSelectedId) {
+      setSelectedId(defaultSelectedId);
+    }
+  }, [selectedId, defaultSelectedId]);
 
   // Split modal state
   const [openSplit, setOpenSplit] = useState(false);
@@ -81,7 +100,7 @@ export const Gerbang1Page: React.FC = () => {
   const [splitB, setSplitB] = useState({ uraian: '', nominal: '', kategori: 'operasional' as KategoriBelanja });
   const [splitErr, setSplitErr] = useState<string | null>(null);
 
-  // Manual entry form state (kosong secara bawaan, tanpa nilai dummy)
+  // Manual entry form state
   const [manualForm, setManualForm] = useState({
     tanggal_transaksi: activeKegiatan?.tanggal_mulai || '',
     nama_merchant: '',
@@ -100,7 +119,15 @@ export const Gerbang1Page: React.FC = () => {
     : undefined;
   const activeBukti = activeFailedBukti || buktiList.find((b) => b.id === activeTx?.bukti_id);
 
-  // Controlled edit fields tersinkronisasi per activeTx?.id agar pengguna bisa mengosongkan input dengan bebas
+  // Ambil signed URL dari backend untuk pratinjau foto nota jika belum ada preview_url
+  useEffect(() => {
+    if (!activeBukti || activeBukti.preview_url || !activeKegiatan?.id) return;
+    if (activeBukti.mime_type === 'application/pdf') return;
+    void getBuktiSignedUrl(activeBukti.id, activeKegiatan.id).catch(() => {});
+  }, [activeBukti?.id, activeBukti?.preview_url, activeBukti?.mime_type, activeKegiatan?.id, getBuktiSignedUrl]);
+
+  const safePreviewSrc = safeImageUrl(activeBukti?.preview_url);
+
   const [draftTanggal, setDraftTanggal] = useState<string>('');
   const [draftMerchant, setDraftMerchant] = useState<string>('');
   const [draftUraian, setDraftUraian] = useState<string>('');
@@ -185,6 +212,32 @@ export const Gerbang1Page: React.FC = () => {
 
   const hasAnyItem = Boolean(activeTx || activeFailedBukti);
 
+  if (detailLoading && !hasAnyItem) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 1: Ekstraksi Nota">
+        <StatePanel
+          kind="loading"
+          title="Memuat hasil ekstraksi"
+          description="Mengambil daftar bukti dan transaksi hasil pembacaan nota."
+        />
+      </WorkspaceShell>
+    );
+  }
+
+  if (detailError && !hasAnyItem) {
+    return (
+      <WorkspaceShell pageTitle="Gerbang 1: Ekstraksi Nota">
+        <StatePanel
+          kind="error"
+          title="Gagal memuat data Gerbang 1"
+          description={detailError}
+          actionLabel="Coba lagi"
+          onAction={() => id && void loadKegiatanDetail(id, true)}
+        />
+      </WorkspaceShell>
+    );
+  }
+
   return (
     <WorkspaceShell pageTitle="Gerbang 1: Ekstraksi Nota">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -241,7 +294,7 @@ export const Gerbang1Page: React.FC = () => {
             title="Belum ada bukti untuk ditinjau"
             description="Unggah foto nota dan jalankan pembacaan di tahap Persiapan & Bukti terlebih dahulu."
             actionLabel="Buka Persiapan & Bukti"
-            onAction={() => navigate(`/kegiatan/${activeKegiatan.id}/persiapan`)}
+            onAction={() => activeKegiatan && navigate(`/kegiatan/${activeKegiatan.id}/persiapan`)}
           />
         </div>
       ) : (
@@ -329,10 +382,10 @@ export const Gerbang1Page: React.FC = () => {
                     zoom > 1 ? 'inline-block' : 'flex items-center justify-center'
                   }`}
                 >
-                  {activeBukti?.preview_url ? (
+                  {safePreviewSrc ? (
                     <img
-                      src={activeBukti.preview_url}
-                      alt={`Foto bukti ${activeBukti.kode_bukti}`}
+                      src={safePreviewSrc}
+                      alt={`Foto bukti ${activeBukti?.kode_bukti || ''}`}
                       loading="lazy"
                       decoding="async"
                       style={{
@@ -342,7 +395,6 @@ export const Gerbang1Page: React.FC = () => {
                       className="max-h-[340px] rounded-[6px] object-contain transition-transform"
                     />
                   ) : (
-                    /* Representasi nota sintetis bersih untuk data demo */
                     <div
                       style={{
                         transform: `scale(${zoom}) rotate(${rotation}deg)`,
@@ -366,7 +418,7 @@ export const Gerbang1Page: React.FC = () => {
                             </div>
                           ))
                         ) : (
-                          <p className="text-center text-danger-text">Foto terlalu buram atau resolusi rendah. Silakan isi data secara manual.</p>
+                          <p className="text-center text-danger-text">Pratinjau gambar tidak tersedia. Silakan isi data secara manual.</p>
                         )}
                       </div>
                       {activeTx && (
@@ -403,8 +455,9 @@ export const Gerbang1Page: React.FC = () => {
 
                   <form
                     noValidate
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                       e.preventDefault();
+                      if (busy || !activeKegiatan) return;
                       const nominalVal = Number(manualForm.total_nominal);
                       if (!manualForm.tanggal_transaksi) {
                         const msg = 'Tanggal transaksi wajib diisi.';
@@ -412,16 +465,22 @@ export const Gerbang1Page: React.FC = () => {
                         toast.error(msg);
                         return;
                       }
-                      if (!manualForm.nama_merchant.trim()) {
-                        const msg = 'Nama toko / penerima wajib diisi.';
-                        setManualErr(msg);
-                        toast.error(msg);
+                      const vMerchant = validateSafeText(manualForm.nama_merchant, 'Nama toko / penerima', {
+                        required: true,
+                        maxLen: 200,
+                      });
+                      if (!vMerchant.ok) {
+                        setManualErr(vMerchant.error);
+                        toast.error(vMerchant.error);
                         return;
                       }
-                      if (!manualForm.uraian.trim()) {
-                        const msg = 'Uraian belanja wajib diisi.';
-                        setManualErr(msg);
-                        toast.error(msg);
+                      const vUraian = validateSafeText(manualForm.uraian, 'Uraian belanja', {
+                        required: true,
+                        maxLen: 500,
+                      });
+                      if (!vUraian.ok) {
+                        setManualErr(vUraian.error);
+                        toast.error(vUraian.error);
                         return;
                       }
                       if (!Number.isFinite(nominalVal) || nominalVal <= 0) {
@@ -431,22 +490,35 @@ export const Gerbang1Page: React.FC = () => {
                         return;
                       }
 
-                      const newTxId = createManualTransaksi(activeFailedBukti.id, {
-                        tanggal_transaksi: manualForm.tanggal_transaksi,
-                        nama_merchant: manualForm.nama_merchant.trim(),
-                        uraian: manualForm.uraian.trim(),
-                        total_nominal: Math.round(nominalVal),
-                        kategori: manualForm.kategori,
-                      });
-                      if (!newTxId) {
-                        const msg = 'Gagal menyimpan transaksi manual. Silakan coba lagi.';
+                      setBusy(true);
+                      try {
+                        const newTxId = await createManualTransaksi(
+                          activeFailedBukti.id,
+                          {
+                            tanggal_transaksi: manualForm.tanggal_transaksi,
+                            nama_merchant: vMerchant.value,
+                            uraian: vUraian.value,
+                            total_nominal: Math.round(nominalVal),
+                            kategori: manualForm.kategori,
+                          },
+                          activeKegiatan.id,
+                        );
+                        if (!newTxId) {
+                          const msg = 'Gagal menyimpan transaksi manual. Silakan coba lagi.';
+                          setManualErr(msg);
+                          toast.error(msg);
+                          return;
+                        }
+                        setManualErr(null);
+                        selectItem(newTxId);
+                        toast.success('Data nota manual disimpan.');
+                      } catch (err) {
+                        const msg = err instanceof Error && err.message ? err.message : 'Gagal menyimpan transaksi manual.';
                         setManualErr(msg);
                         toast.error(msg);
-                        return;
+                      } finally {
+                        setBusy(false);
                       }
-                      setManualErr(null);
-                      selectItem(newTxId);
-                      toast.success('Data nota manual disimpan.');
                     }}
                     className="mt-5 space-y-4"
                   >
@@ -472,6 +544,7 @@ export const Gerbang1Page: React.FC = () => {
                         <input
                           id="manual-merchant"
                           required
+                          maxLength={200}
                           disabled={!isBendahara || isFinal}
                           value={manualForm.nama_merchant}
                           onChange={(e) => setManualForm({ ...manualForm, nama_merchant: e.target.value })}
@@ -487,6 +560,7 @@ export const Gerbang1Page: React.FC = () => {
                       <input
                         id="manual-uraian"
                         required
+                        maxLength={500}
                         disabled={!isBendahara || isFinal}
                         value={manualForm.uraian}
                         onChange={(e) => setManualForm({ ...manualForm, uraian: e.target.value })}
@@ -533,10 +607,10 @@ export const Gerbang1Page: React.FC = () => {
                     </div>
                     <button
                       type="submit"
-                      disabled={!isBendahara || isFinal}
+                      disabled={!isBendahara || isFinal || busy}
                       className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Simpan Transaksi Manual
+                      {busy ? 'Menyimpan...' : 'Simpan Transaksi Manual'}
                     </button>
                   </form>
                 </div>
@@ -630,6 +704,7 @@ export const Gerbang1Page: React.FC = () => {
                       </div>
                       <input
                         id="tx-merchant"
+                        maxLength={200}
                         disabled={!isBendahara || isFinal}
                         value={draftMerchant}
                         onChange={(e) => setDraftMerchant(e.target.value)}
@@ -673,6 +748,7 @@ export const Gerbang1Page: React.FC = () => {
                       </label>
                       <input
                         id="tx-uraian"
+                        maxLength={500}
                         disabled={!isBendahara || isFinal}
                         value={draftUraian}
                         onChange={(e) => setDraftUraian(e.target.value)}
@@ -725,24 +801,44 @@ export const Gerbang1Page: React.FC = () => {
                     <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-border-subtle pt-4">
                       <button
                         type="button"
-                        onClick={() => {
-                          updateTransaksi(activeTx.id, { status_gerbang_1: 'ditolak' });
-                          toast.success(`${activeTx.kode_bukti} ditandai ditolak.`);
+                        disabled={busy}
+                        onClick={async () => {
+                          if (!activeKegiatan) return;
+                          setBusy(true);
+                          try {
+                            await updateTransaksi(activeTx.id, { status_gerbang_1: 'ditolak' }, activeKegiatan.id);
+                            toast.success(`${activeTx.kode_bukti} ditandai ditolak.`);
+                          } catch (err) {
+                            toast.error(err instanceof Error && err.message ? err.message : 'Gagal memperbarui transaksi.');
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
-                        className="min-h-[44px] rounded-[6px] border border-danger/40 px-4 text-sm font-bold text-danger-text hover:bg-danger-bg"
+                        className="min-h-[44px] rounded-[6px] border border-danger/40 px-4 text-sm font-bold text-danger-text hover:bg-danger-bg disabled:opacity-60"
                       >
                         Tolak Bukti
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          const parsedNom = Number(draftNominal);
-                          if (!draftUraian.trim()) {
-                            const msg = 'Uraian transaksi wajib diisi.';
-                            setFormError(msg);
-                            toast.error(msg);
+                        disabled={busy}
+                        onClick={async () => {
+                          if (!activeKegiatan) return;
+                          const vMerchant = validateSafeText(draftMerchant, 'Nama toko / penerima', { maxLen: 200 });
+                          if (!vMerchant.ok) {
+                            setFormError(vMerchant.error);
+                            toast.error(vMerchant.error);
                             return;
                           }
+                          const vUraian = validateSafeText(draftUraian, 'Uraian transaksi', {
+                            required: true,
+                            maxLen: 500,
+                          });
+                          if (!vUraian.ok) {
+                            setFormError(vUraian.error);
+                            toast.error(vUraian.error);
+                            return;
+                          }
+                          const parsedNom = Number(draftNominal);
                           if (!Number.isFinite(parsedNom) || parsedNom <= 0) {
                             const msg = 'Total nominal harus lebih dari Rp0.';
                             setFormError(msg);
@@ -752,28 +848,41 @@ export const Gerbang1Page: React.FC = () => {
                           const nextNom = Math.round(parsedNom);
                           const isEdited =
                             nextNom !== activeTx.total_nominal ||
-                            draftMerchant.trim() !== (activeTx.nama_merchant || '') ||
+                            vMerchant.value !== (activeTx.nama_merchant || '') ||
                             draftTanggal !== (activeTx.tanggal_transaksi || '') ||
-                            draftUraian.trim() !== activeTx.uraian;
+                            vUraian.value !== activeTx.uraian;
 
-                          updateTransaksi(activeTx.id, {
-                            tanggal_transaksi: draftTanggal,
-                            nama_merchant: draftMerchant.trim(),
-                            uraian: draftUraian.trim(),
-                            total_nominal: nextNom,
-                            status_gerbang_1: isEdited ? 'dikoreksi' : 'disetujui',
-                          });
-                          setFormError(null);
-                          setDraftNominal(String(nextNom));
-                          toast.success(
-                            isEdited
-                              ? `Koreksi ${activeTx.kode_bukti} berhasil disimpan.`
-                              : `${activeTx.kode_bukti} berhasil disetujui.`,
-                          );
+                          setBusy(true);
+                          try {
+                            await updateTransaksi(
+                              activeTx.id,
+                              {
+                                tanggal_transaksi: draftTanggal,
+                                nama_merchant: vMerchant.value,
+                                uraian: vUraian.value,
+                                total_nominal: nextNom,
+                                status_gerbang_1: isEdited ? 'dikoreksi' : 'disetujui',
+                              },
+                              activeKegiatan.id,
+                            );
+                            setFormError(null);
+                            setDraftNominal(String(nextNom));
+                            toast.success(
+                              isEdited
+                                ? `Koreksi ${activeTx.kode_bukti} berhasil disimpan.`
+                                : `${activeTx.kode_bukti} berhasil disetujui.`,
+                            );
+                          } catch (err) {
+                            const msg = err instanceof Error && err.message ? err.message : 'Gagal menyimpan koreksi.';
+                            setFormError(msg);
+                            toast.error(msg);
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
-                        className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
+                        className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
                       >
-                        Simpan Koreksi & Setujui
+                        {busy ? 'Menyimpan...' : 'Simpan Koreksi & Setujui'}
                       </button>
                     </div>
                   )}
@@ -803,32 +912,47 @@ export const Gerbang1Page: React.FC = () => {
               {isBendahara && !isFinal && cleanEligibleCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const n = approveCleanBatchGate1();
-                    toast.success(`${n} transaksi bersih (keyakinan minimal 90%) disetujui sekaligus.`);
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!activeKegiatan) return;
+                    setBusy(true);
+                    try {
+                      const n = await approveCleanBatchGate1(activeKegiatan.id);
+                      toast.success(`${n} transaksi bersih (keyakinan minimal 90%) disetujui sekaligus.`);
+                    } catch (err) {
+                      toast.error(err instanceof Error && err.message ? err.message : 'Gagal menyetujui transaksi massal.');
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
-                  className="min-h-[44px] rounded-[6px] border border-teal bg-teal-tint px-4 text-sm font-bold text-teal-deep hover:bg-teal hover:text-white"
+                  className="min-h-[44px] rounded-[6px] border border-teal bg-teal-tint px-4 text-sm font-bold text-teal-deep hover:bg-teal hover:text-white disabled:opacity-60"
                 >
                   Setujui Transaksi Bersih ({cleanEligibleCount})
                 </button>
               )}
               <button
                 type="button"
-                disabled={!isBendahara || isFinal}
-                onClick={() => {
-                  const err = approveGate1AndAnalyze(activeKegiatan?.id);
-                  if (err) {
-                    setGateError(err);
-                    toast.error(err);
-                  } else {
-                    setGateError(null);
-                    toast.success('Gerbang 1 disetujui. Analisis RAB dan kepatuhan selesai dijalankan.');
-                    navigate(`/kegiatan/${activeKegiatan.id}/gerbang-2`);
+                disabled={!isBendahara || isFinal || busy || !activeKegiatan}
+                onClick={async () => {
+                  if (!activeKegiatan) return;
+                  setBusy(true);
+                  try {
+                    const err = await approveGate1AndAnalyze(activeKegiatan.id);
+                    if (err) {
+                      setGateError(err);
+                      toast.error(err);
+                    } else {
+                      setGateError(null);
+                      toast.success('Gerbang 1 disetujui. Analisis RAB dan kepatuhan selesai dijalankan.');
+                      navigate(`/kegiatan/${activeKegiatan.id}/gerbang-2`);
+                    }
+                  } finally {
+                    setBusy(false);
                   }
                 }}
                 className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Setujui Gerbang 1 & Analisis RAB
+                {busy ? 'Memproses...' : 'Setujui Gerbang 1 & Analisis RAB'}
               </button>
             </div>
           </div>
@@ -836,7 +960,7 @@ export const Gerbang1Page: React.FC = () => {
       )}
 
       {/* Modal Pisah Transaksi */}
-      <Modal open={openSplit} title={`Pisah Transaksi ${activeTx?.kode_bukti || ''}`} onClose={() => setOpenSplit(false)}>
+      <Modal open={openSplit} title={`Pisah Transaksi ${activeTx?.kode_bukti || ''}`} onClose={() => !busy && setOpenSplit(false)}>
         <p className="text-sm text-ink-secondary">
           Pecah 1 nota dengan beberapa barang ke beberapa Pos RAB. Total gabungan pecahan tidak boleh melebihi{' '}
           <span className="font-semibold text-ink tabular-nums">{formatRupiah(activeTx?.total_nominal || 0)}</span>.
@@ -854,6 +978,7 @@ export const Gerbang1Page: React.FC = () => {
               </label>
               <input
                 id="split-a-uraian"
+                maxLength={500}
                 value={splitA.uraian}
                 onChange={(e) => setSplitA({ ...splitA, uraian: e.target.value })}
                 placeholder="Contoh: Kertas HVS dan map"
@@ -883,6 +1008,7 @@ export const Gerbang1Page: React.FC = () => {
               </label>
               <input
                 id="split-b-uraian"
+                maxLength={500}
                 value={splitB.uraian}
                 onChange={(e) => setSplitB({ ...splitB, uraian: e.target.value })}
                 placeholder="Contoh: Spidol dan perlengkapan acara"
@@ -908,33 +1034,56 @@ export const Gerbang1Page: React.FC = () => {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
+              disabled={busy}
               onClick={() => setOpenSplit(false)}
-              className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+              className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle disabled:opacity-60"
             >
               Batal
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (!activeTx) return;
-                const result = splitTransaksi(activeTx.id, [
-                  { uraian: splitA.uraian, total_nominal: parseInt(splitA.nominal, 10) || 0, kategori: splitA.kategori },
-                  { uraian: splitB.uraian, total_nominal: parseInt(splitB.nominal, 10) || 0, kategori: splitB.kategori },
-                ]);
-                if (result.error) {
-                  setSplitErr(result.error);
-                  toast.error(result.error);
-                } else {
-                  setOpenSplit(false);
-                  if (result.firstNewId) {
-                    selectItem(result.firstNewId);
+              disabled={busy}
+              onClick={async () => {
+                if (!activeTx || !activeKegiatan) return;
+                const vA = validateSafeText(splitA.uraian, 'Uraian pecahan 1', { required: true, maxLen: 500 });
+                if (!vA.ok) {
+                  setSplitErr(vA.error);
+                  toast.error(vA.error);
+                  return;
+                }
+                const vB = validateSafeText(splitB.uraian, 'Uraian pecahan 2', { required: true, maxLen: 500 });
+                if (!vB.ok) {
+                  setSplitErr(vB.error);
+                  toast.error(vB.error);
+                  return;
+                }
+                setBusy(true);
+                try {
+                  const result = await splitTransaksi(
+                    activeTx.id,
+                    [
+                      { uraian: vA.value, total_nominal: parseInt(splitA.nominal, 10) || 0, kategori: splitA.kategori },
+                      { uraian: vB.value, total_nominal: parseInt(splitB.nominal, 10) || 0, kategori: splitB.kategori },
+                    ],
+                    activeKegiatan.id,
+                  );
+                  if (result.error) {
+                    setSplitErr(result.error);
+                    toast.error(result.error);
+                  } else {
+                    setOpenSplit(false);
+                    if (result.firstNewId) {
+                      selectItem(result.firstNewId);
+                    }
+                    toast.success('Transaksi berhasil dipecah.');
                   }
-                  toast.success('Transaksi berhasil dipecah.');
+                } finally {
+                  setBusy(false);
                 }
               }}
-              className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
+              className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
             >
-              Simpan Pemisahan
+              {busy ? 'Menyimpan...' : 'Simpan Pemisahan'}
             </button>
           </div>
         </div>

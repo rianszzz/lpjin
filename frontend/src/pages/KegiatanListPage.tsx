@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
 import { formatRupiah, statusKegiatanLabel } from '../lib/format';
+import { validateSafeText } from '../lib/sanitize';
 import { Modal, StatePanel } from '../components/Primitives';
 import { useToast } from '../components/Toast';
 import type { KegiatanStatus } from '../lib/types';
@@ -26,7 +27,15 @@ function getPrimaryAction(status: KegiatanStatus, id: string): { label: string; 
 }
 
 export const KegiatanListPage: React.FC = () => {
-  const { activeOrg, kegiatanList, session, createKegiatan } = useAppStore();
+  const {
+    activeOrg,
+    kegiatanList,
+    session,
+    workspaceLoading,
+    workspaceError,
+    reloadWorkspace,
+    createKegiatan,
+  } = useAppStore();
   const toast = useToast();
   const [openCreate, setOpenCreate] = useState(false);
   const [nama, setNama] = useState('');
@@ -37,6 +46,7 @@ export const KegiatanListPage: React.FC = () => {
   const [bendahara, setBendahara] = useState(session?.nama || '');
   const [pembina, setPembina] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const isBendahara = session?.peran === 'bendahara';
 
   const resetForm = () => {
@@ -56,17 +66,36 @@ export const KegiatanListPage: React.FC = () => {
   };
 
   const handleCloseCreate = () => {
+    if (submitting) return;
     resetForm();
     setOpenCreate(false);
   };
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedNama = nama.trim();
-    if (!trimmedNama) {
-      setFormError('Nama kegiatan wajib diisi.');
+    if (submitting) return;
+
+    const vNama = validateSafeText(nama, 'Nama kegiatan', { required: true, maxLen: 200 });
+    if (!vNama.ok) {
+      setFormError(vNama.error);
       return;
     }
+    const vKetua = validateSafeText(ketua, 'Nama Ketua', { maxLen: 200 });
+    if (!vKetua.ok) {
+      setFormError(vKetua.error);
+      return;
+    }
+    const vBendahara = validateSafeText(bendahara, 'Nama Bendahara', { maxLen: 200 });
+    if (!vBendahara.ok) {
+      setFormError(vBendahara.error);
+      return;
+    }
+    const vPembina = validateSafeText(pembina, 'Nama Pembina', { maxLen: 200 });
+    if (!vPembina.ok) {
+      setFormError(vPembina.error);
+      return;
+    }
+
     if (!mulai || !selesai) {
       setFormError('Tanggal mulai dan tanggal selesai wajib diisi.');
       return;
@@ -81,19 +110,29 @@ export const KegiatanListPage: React.FC = () => {
       return;
     }
 
-    createKegiatan({
-      nama: trimmedNama,
-      tanggal_mulai: mulai,
-      tanggal_selesai: selesai,
-      pagu_dana: parsedPagu,
-      nama_ketua: ketua.trim() || undefined,
-      nama_bendahara: bendahara.trim() || undefined,
-      nama_pembina: pembina.trim() || undefined,
-      kuota_bukti: 50,
-    });
-    toast.success('Kegiatan baru berhasil dibuat.');
-    resetForm();
-    setOpenCreate(false);
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await createKegiatan({
+        nama: vNama.value,
+        tanggal_mulai: mulai,
+        tanggal_selesai: selesai,
+        pagu_dana: parsedPagu,
+        nama_ketua: vKetua.value || undefined,
+        nama_bendahara: vBendahara.value || undefined,
+        nama_pembina: vPembina.value || undefined,
+        kuota_bukti: 50,
+      });
+      toast.success('Kegiatan baru berhasil dibuat.');
+      resetForm();
+      setOpenCreate(false);
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'Gagal membuat kegiatan.';
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -104,15 +143,17 @@ export const KegiatanListPage: React.FC = () => {
             Daftar Kegiatan
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            {activeOrg.nama}, {activeOrg.institusi}
+            {activeOrg.nama}
+            {activeOrg.institusi ? `, ${activeOrg.institusi}` : ''}
           </p>
         </div>
 
         {isBendahara && (
           <button
             type="button"
+            disabled={workspaceLoading}
             onClick={handleOpenCreate}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
           >
             Buat Kegiatan
           </button>
@@ -120,7 +161,21 @@ export const KegiatanListPage: React.FC = () => {
       </div>
 
       <div className="mt-6 space-y-3">
-        {kegiatanList.length === 0 ? (
+        {workspaceLoading ? (
+          <StatePanel
+            kind="loading"
+            title="Memuat ruang kerja Anda"
+            description="Mengambil daftar kegiatan pribadi organisasi Anda dari server LPJin."
+          />
+        ) : workspaceError ? (
+          <StatePanel
+            kind="error"
+            title="Gagal memuat daftar kegiatan"
+            description={workspaceError}
+            actionLabel="Coba lagi"
+            onAction={() => void reloadWorkspace()}
+          />
+        ) : kegiatanList.length === 0 ? (
           <StatePanel
             kind="empty"
             title="Belum ada kegiatan di organisasi ini"
@@ -170,7 +225,7 @@ export const KegiatanListPage: React.FC = () => {
                     to={`/kegiatan/${k.id}/persiapan`}
                     className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-3.5 text-sm font-semibold text-ink hover:bg-surface-subtle"
                   >
-                    RAB & Bukti
+                    RAB &amp; Bukti
                   </Link>
                   <Link
                     to={`/kegiatan/${k.id}/audit`}
@@ -186,7 +241,7 @@ export const KegiatanListPage: React.FC = () => {
       </div>
 
       <Modal open={openCreate} title="Buat Kegiatan Baru" onClose={handleCloseCreate}>
-        <form onSubmit={handleCreate} noValidate className="space-y-4">
+        <form onSubmit={(e) => void handleCreate(e)} noValidate className="space-y-4">
           {formError && (
             <div role="alert" className="rounded-[6px] border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm font-medium text-danger-text">
               {formError}
@@ -200,6 +255,7 @@ export const KegiatanListPage: React.FC = () => {
             <input
               id="keg-nama"
               required
+              maxLength={200}
               value={nama}
               onChange={(e) => {
                 setNama(e.target.value);
@@ -271,6 +327,7 @@ export const KegiatanListPage: React.FC = () => {
               </label>
               <input
                 id="keg-ketua"
+                maxLength={200}
                 value={ketua}
                 onChange={(e) => setKetua(e.target.value)}
                 placeholder="Opsional, nama ketua pelaksana"
@@ -283,6 +340,7 @@ export const KegiatanListPage: React.FC = () => {
               </label>
               <input
                 id="keg-bendahara"
+                maxLength={200}
                 value={bendahara}
                 onChange={(e) => setBendahara(e.target.value)}
                 placeholder="Nama bendahara kegiatan"
@@ -295,6 +353,7 @@ export const KegiatanListPage: React.FC = () => {
               </label>
               <input
                 id="keg-pembina"
+                maxLength={200}
                 value={pembina}
                 onChange={(e) => setPembina(e.target.value)}
                 placeholder="Opsional, nama pembina"
@@ -306,16 +365,18 @@ export const KegiatanListPage: React.FC = () => {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
+              disabled={submitting}
               onClick={handleCloseCreate}
-              className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+              className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle disabled:opacity-60"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
+              disabled={submitting}
+              className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep disabled:opacity-60"
             >
-              Simpan Kegiatan
+              {submitting ? 'Menyimpan...' : 'Simpan Kegiatan'}
             </button>
           </div>
         </form>

@@ -77,7 +77,7 @@ export const LandingPage: React.FC = () => {
       {/* Section 1: Hero dengan foto kampus dan fragmen produk BKT-004 */}
       <section
         ref={heroRef}
-        className="relative flex min-h-[540px] flex-col overflow-hidden bg-[#101413] text-white sm:min-h-[600px] lg:min-h-[660px]"
+        className="relative flex min-h-dvh flex-col overflow-hidden bg-[#101413] text-white"
       >
         <picture className="pointer-events-none absolute inset-0 block h-full w-full">
           <source srcSet="/hero-campus-sm.webp 800w, /hero-campus.webp 1600w" sizes="100vw" type="image/webp" />
@@ -103,10 +103,10 @@ export const LandingPage: React.FC = () => {
 
         <PublicHeader overlay />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 items-center px-5 pt-8 pb-12 sm:px-8 sm:pt-12 sm:pb-16">
-          <div className="grid w-full grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:gap-10">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 items-center px-5 py-10 sm:px-8 sm:py-14 lg:py-16">
+          <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-7">
-              <h1 className="max-w-[16ch] text-[32px] leading-[1.08] font-extrabold tracking-[-0.025em] text-white sm:text-[44px] lg:text-[56px]">
+              <h1 className="max-w-[16ch] text-balance text-[32px] leading-[1.08] font-extrabold tracking-[-0.025em] text-white sm:text-[44px] lg:text-[56px]">
                 Dari nota panitia ke laporan akhir.
               </h1>
               <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-white/90 sm:text-xl sm:leading-relaxed">
