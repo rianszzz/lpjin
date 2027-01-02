@@ -30,7 +30,6 @@ export const EKSTRAKSI_REJECTED = "rejected";
 export const G1_MENUNGGU = "menunggu";
 export const G1_DISETUJUI = "disetujui";
 export const G1_DIKOREKSI = "dikoreksi";
-export const G1_DITOLAK = "ditolak";
 
 export const COCOK_BELUM = "belum";
 export const COCOK_SESUAI = "sesuai";
@@ -40,27 +39,18 @@ export const COCOK_AMBIGU = "ambigu";
 
 export const KEPARAHAN_KRITIS = "kritis";
 export const KEPARAHAN_PERINGATAN = "peringatan";
-export const KEPARAHAN_INFO = "info";
 
-export const G2_MENUNGGU = "menunggu";
 export const G2_DITERIMA = "diterima";
 export const G2_DITOLAK = "ditolak";
 export const G2_DIKOREKSI = "dikoreksi";
 
-export const KLARIFIKASI_TERKUNCI = "draft_terkunci";
-export const KLARIFIKASI_SIAP_KIRIM = "siap_kirim";
 export const KLARIFIKASI_TERKIRIM = "terkirim";
-export const KLARIFIKASI_SELESAI = "selesai_terklarifikasi";
-export const KLARIFIKASI_DILEWATI = "dilewati";
 
-export const DOK_DRAFT = "draft";
 export const DOK_FINAL = "final";
-export const DOK_SUPERSEDED = "superseded";
 
 export const SESI_QUEUED = "queued";
 export const SESI_RUNNING = "running";
 export const SESI_WAITING_GATE = "waiting_gate";
-export const SESI_COMPLETED = "completed";
 export const SESI_FAILED = "failed";
 
 export interface UserContext {

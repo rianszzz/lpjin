@@ -56,6 +56,4 @@ export const errReasonRequired = (msg: string) => new AppError(422, "REASON_REQU
 export const errBadRequest = (msg: string) => new AppError(400, "BAD_REQUEST", msg);
 export const errRateLimited = () =>
   new AppError(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.");
-export const errAIUnavailable = (msg: string) =>
-  new AppError(503, "AI_PROVIDER_UNAVAILABLE", msg);
 export const errInternal = (msg: string) => new AppError(500, "INTERNAL_ERROR", msg);

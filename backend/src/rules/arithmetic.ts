@@ -1,7 +1,6 @@
 import { G1_MENUNGGU, type ConfidencePerField, type LineItem, type Transaksi } from "../domain/models";
 
 export const ARITHMETIC_TOLERANCE_RUPIAH = 100;
-export const CONFIDENCE_REVIEW_THRESHOLD = 0.8;
 export const CONFIDENCE_HIGH_THRESHOLD = 0.9;
 
 /** Mengalikan qty * hargaSatuan lalu membulatkan half-up ke integer Rupiah (DR-FIN-03). */

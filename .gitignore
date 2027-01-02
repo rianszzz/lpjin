@@ -8,12 +8,6 @@
 SoftDev_Kami Ke Sini Naik Onta_Mochamad Triandra Andantyo_Proposal.pdf
 *.figcraft.bak
 
-# Go
-backend/bin/
-backend/lpjin-api
-backend/lpjin-eval
-*.out
-
 # Node / Bun / Frontend / Vercel
 node_modules/
 .vercel/
