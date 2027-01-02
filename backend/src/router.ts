@@ -14,6 +14,7 @@ import { verifySupabaseJWT } from "./middleware/auth";
 import { Orchestrator } from "./orchestrator/orchestrator";
 import { createSqlClient, PostgresRepo } from "./repo/postgres";
 import { SupabaseStorage } from "./repo/storage";
+import { createAuthRoutes } from "./routes/auth";
 import { MAX_BATCH_UPLOAD_FILES, MAX_UPLOAD_FILE_BYTES } from "./rules/fileValidator";
 import { generateRABTemplateXLSX } from "./rules/rabParser";
 import { assertUUID } from "./rules/sanitize";
@@ -91,7 +92,8 @@ function applySecurityHeaders(
   if (isProd) {
     setHdr("strict-transport-security", "max-age=31536000; includeSubDomains");
   }
-  if (new URL(req.url).pathname.startsWith("/api/v1")) {
+  const pathname = new URL(req.url).pathname;
+  if (pathname.startsWith("/api/v1") || pathname.startsWith("/api/auth")) {
     setHdr("cache-control", "no-store, private");
   }
 
@@ -109,7 +111,11 @@ function envelope(data: unknown, reqId: string) {
   return { data, meta: { request_id: reqId } };
 }
 
-export function createApp(customConfig?: Config, customService?: Service) {
+export function createApp(
+  customConfig?: Config,
+  customService?: Service,
+  authFetchImpl?: typeof fetch,
+) {
   const cfg = customConfig ?? loadConfig();
   const isProd = cfg.appEnv === "production";
   const allowedOrigins = new Set(cfg.allowedOrigins.filter((o) => o && o !== "*"));
@@ -610,11 +616,20 @@ export function createApp(customConfig?: Config, customService?: Service) {
       set.status = 204;
       return "";
     })
-    .onError({ as: "global" }, ({ error, request, set }) => {
+    .onError({ as: "global" }, ({ code, error, request, set }) => {
       applySecurityHeaders(set.headers, request, allowedOrigins, isProd);
       if (error instanceof AppError) {
         set.status = error.httpStatus;
         return { error: error.toJSON() };
+      }
+      if (code === "VALIDATION" || code === "PARSE") {
+        set.status = 400;
+        return {
+          error: {
+            code: "BAD_REQUEST",
+            message: "Input tidak valid. Periksa kembali data yang Anda masukkan.",
+          },
+        };
       }
       const errObj = error as { status?: number; code?: string; cause?: { code?: string } };
       if (errObj.code === "22P02" || errObj.cause?.code === "22P02") {
@@ -675,6 +690,7 @@ export function createApp(customConfig?: Config, customService?: Service) {
         };
       }
     })
+    .use(createAuthRoutes(cfg, { fetchImpl: authFetchImpl }))
     .use(api);
 
   return app;

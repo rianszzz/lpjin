@@ -11,6 +11,12 @@ const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m
 const AuthCallbackPage = lazy(() =>
   import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const SkenarioPage = lazy(() => import('./pages/SkenarioPage').then((m) => ({ default: m.SkenarioPage })));
 const SimulasiRABPage = lazy(() => import('./pages/SimulasiRABPage').then((m) => ({ default: m.SimulasiRABPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
@@ -48,7 +54,14 @@ const RequireSession: React.FC<{ children: React.ReactNode }> = ({ children }) =
   }
 
   if (!session) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    const target = `${location.pathname}${location.search}`;
+    return (
+      <Navigate
+        to={`/login?next=${encodeURIComponent(target)}`}
+        replace
+        state={{ from: target }}
+      />
+    );
   }
 
   return <>{children}</>;
@@ -70,7 +83,10 @@ export const App: React.FC = () => (
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
             <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route path="/dashboard" element={<Navigate to="/kegiatan" replace />} />
             <Route path="/skenario" element={<SkenarioPage />} />
             <Route path="/simulasi-rab" element={<SimulasiRABPage />} />
             <Route path="/privasi" element={<LegalPage kind="privacy" />} />

@@ -30,7 +30,7 @@ export class ApiError extends Error {
 }
 
 function defaultStatusMessage(status: number): string {
-  if (status === 401) return 'Sesi masuk Anda telah berakhir. Silakan masuk kembali dengan Google.';
+  if (status === 401) return 'Sesi masuk Anda telah berakhir. Silakan masuk kembali.';
   if (status === 403) return 'Anda tidak memiliki izin untuk melakukan tindakan ini.';
   if (status === 404) return 'Data yang diminta tidak ditemukan.';
   if (status === 413) return 'Ukuran berkas melebihi batas yang diizinkan (maks. 5 MB).';
@@ -56,7 +56,7 @@ async function getAccessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) {
-    throw new ApiError(401, 'Sesi masuk tidak ditemukan. Silakan masuk kembali dengan Google.');
+    throw new ApiError(401, 'Sesi masuk tidak ditemukan. Silakan masuk kembali.');
   }
   return token;
 }
@@ -87,6 +87,7 @@ async function apiRequest<T>(
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method: options.method || 'GET',
+      credentials: 'include',
       headers,
       body: fetchBody,
     });

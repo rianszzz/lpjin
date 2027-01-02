@@ -15,6 +15,7 @@ import type {
   UserSession,
 } from '../../lib/types';
 import { api, ApiError } from '../../lib/api';
+import { authLogout } from '../../lib/authApi';
 import { safeImageUrl } from '../../lib/sanitize';
 import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
 
@@ -459,11 +460,13 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const logout = useCallback(() => {
+    const token = activeSessionRef.current?.accessToken;
     userGenRef.current += 1;
     detailReqRef.current += 1;
     activeUserIdRef.current = null;
     clearWorkspaceState();
     setSession(null);
+    void authLogout(token).catch(() => {});
     void getSupabaseClient().then((sb) => sb?.auth.signOut());
   }, [clearWorkspaceState]);
 

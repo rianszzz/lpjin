@@ -3,6 +3,7 @@ export interface Config {
   appEnv: string;
   databaseUrl: string;
   supabaseUrl: string;
+  supabaseAnonKey?: string;
   supabaseServiceRoleKey: string;
   supabaseJwtSecret: string;
   deepseekApiKey: string;
@@ -49,6 +50,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appEnv,
     databaseUrl: (env.DATABASE_URL || "").trim(),
     supabaseUrl: (env.SUPABASE_URL || "").trim().replace(/\/+$/, ""),
+    supabaseAnonKey: (env.SUPABASE_ANON_KEY || "").trim(),
     supabaseServiceRoleKey: (env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),
     supabaseJwtSecret: (env.SUPABASE_JWT_SECRET || "").trim(),
     deepseekApiKey: (env.DEEPSEEK_API_KEY || "").trim(),

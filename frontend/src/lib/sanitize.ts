@@ -91,12 +91,83 @@ export function safeInternalPath(
     cleaned.startsWith('//') ||
     cleaned.startsWith('/\\') ||
     cleaned.includes('\\') ||
+    cleaned.includes('://') ||
     /[\r\n]/.test(cleaned)
   ) {
     return fallback;
   }
-  if (cleaned === '/login' || cleaned === '/register' || cleaned.startsWith('/auth/callback')) {
+  if (/^\/(?:login|register|forgot-password|reset-password|auth\/callback)(?:[/?#]|$)/.test(cleaned)) {
     return fallback;
   }
   return cleaned;
+}
+
+export function validateEmail(
+  raw: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  const value = stripControlChars(raw).trim().toLowerCase();
+  if (!value) {
+    return { ok: false, error: 'Email wajib diisi.' };
+  }
+  const [local] = value.split('@');
+  if (
+    value.length > 254 ||
+    !EMAIL_RE.test(value) ||
+    !local ||
+    local.startsWith('.') ||
+    local.endsWith('.') ||
+    local.includes('..')
+  ) {
+    return { ok: false, error: 'Format email tidak valid.' };
+  }
+  return { ok: true, value };
+}
+
+export function validatePassword(
+  raw: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (!raw) {
+    return { ok: false, error: 'Password wajib diisi.' };
+  }
+  if (raw.length < 8) {
+    return { ok: false, error: 'Password minimal 8 karakter.' };
+  }
+  if (raw.length > 72) {
+    return { ok: false, error: 'Password maksimal 72 karakter.' };
+  }
+  if (!/[A-Za-z]/.test(raw) || !/[0-9]/.test(raw)) {
+    return { ok: false, error: 'Password wajib mengandung minimal 1 huruf dan 1 angka.' };
+  }
+  return { ok: true, value: raw };
+}
+
+export function getPasswordStrength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
+  if (!pw) return { score: 0, label: '' };
+  if (pw.length < 8) return { score: 1, label: 'Terlalu pendek' };
+
+  let score = 0;
+  if (pw.length >= 8) score += 1;
+  if (pw.length >= 12) score += 1;
+  if (/[A-Za-z]/.test(pw) && /[0-9]/.test(pw)) score += 1;
+  if (/[A-Z]/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1;
+
+  const clamped = Math.min(4, Math.max(1, score)) as 1 | 2 | 3 | 4;
+  const labels: Record<1 | 2 | 3 | 4, string> = {
+    1: 'Lemah',
+    2: 'Cukup',
+    3: 'Baik',
+    4: 'Kuat',
+  };
+  return { score: clamped, label: labels[clamped] };
+}
+
+export function validateFullName(
+  raw: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  const checked = validateSafeText(raw, 'Nama lengkap', { required: true, maxLen: 100 });
+  if (!checked.ok) return checked;
+  if (checked.value.length < 2) {
+    return { ok: false, error: 'Nama lengkap minimal 2 karakter.' };
+  }
+  return checked;
 }

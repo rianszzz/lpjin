@@ -23,6 +23,7 @@ export function getSupabaseClient(): Promise<SupabaseClient | null> {
             autoRefreshToken: true,
             persistSession: true,
             detectSessionInUrl: true,
+            storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
           },
         }),
       )
