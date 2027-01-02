@@ -1,1 +1,23 @@
+.cursor/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# SoftDev PDF (large binary tracked outside repo)
 SoftDev_Kami Ke Sini Naik Onta_Mochamad Triandra Andantyo_Proposal.pdf
+*.figcraft.bak
+
+# Go
+backend/bin/
+backend/lpjin-api
+backend/lpjin-eval
+*.out
+
+# Node / Frontend / Worker
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+worker/.wrangler/
+worker/dist/
+.wrangler/

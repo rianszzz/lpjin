@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  /* Surface & Canvas (Design.md Bab 2.1 + LPJin.figcraft) */
+  --color-canvas: #FAF9F6;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F4F3EE;
+  --color-paper: #F5F7F4;
+
+  /* Ink / Text */
+  --color-ink: #18181B;
+  --color-ink-secondary: #4B5563;
+  --color-ink-muted: #52525B;
+
+  /* Primary: Ledger Teal */
+  --color-teal: #0F5C4D;
+  --color-teal-deep: #0B463B;
+  --color-teal-tint: #E6F4F1;
+
+  /* Single Accent: Amber Stamp (khusus HITL & low-confidence) */
+  --color-amber: #9A4407;
+  --color-amber-text: #7C3605;
+  --color-amber-tint: #FEF3C7;
+
+  /* Semantic Status */
+  --color-ok-text: #14532D;
+  --color-ok-bg: #DCFCE7;
+  --color-danger: #B91C1C;
+  --color-danger-text: #991B1B;
+  --color-danger-bg: #FEE2E2;
+  --color-info-text: #1E3A8A;
+  --color-info-bg: #DBEAFE;
+
+  /* Landing Step Cards (Approved LPJin.figcraft) */
+  --color-step-blue: #E1ECFD;
+  --color-step-blue-hover: #204E85;
+  --color-step-blue-press: #143C66;
+  --color-step-mint: #E2F3EF;
+  --color-step-mint-hover: #0B5145;
+  --color-step-mint-press: #08392F;
+  --color-step-slate: #E8EEF5;
+  --color-step-slate-hover: #294A69;
+  --color-step-slate-press: #1B344E;
+
+  /* Borders */
+  --color-border-subtle: #D4D4D8;
+  --color-border-control: #71717A;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-control: 4px;
+  --radius-card: 8px;
+  --radius-modal: 12px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0F5C4D;
+    outline-offset: 2px;
+  }
+
+  .focus-on-dark:focus-visible {
+    outline: 3px solid #FBC44D;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
