@@ -78,7 +78,11 @@ export function createApp(customConfig?: Config, customService?: Service) {
     const sql = createSqlClient(cfg.databaseUrl);
     const repo = new PostgresRepo(sql);
     const storage = new SupabaseStorage(cfg.supabaseUrl, cfg.supabaseServiceRoleKey);
-    const aiProvider = new DeepSeekClient(cfg.deepseekApiKey, cfg.deepseekBaseUrl);
+    const aiProvider = new DeepSeekClient(
+      cfg.deepseekApiKey,
+      cfg.deepseekBaseUrl,
+      cfg.deepseekModel,
+    );
     const orch = new Orchestrator(repo, storage, aiProvider, cfg.ocrWorkerConcurrency);
     svc = new Service(repo, storage, orch);
   }

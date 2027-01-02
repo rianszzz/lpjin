@@ -11,7 +11,8 @@ const testConfig: Config = {
   supabaseServiceRoleKey: "dummy",
   supabaseJwtSecret: "super-secret-test-jwt-signing-key-32bytes!",
   deepseekApiKey: "",
-  deepseekBaseUrl: "https://api.deepseek.com",
+  deepseekBaseUrl: "https://api.zrouter.dev/v1",
+  deepseekModel: "deepseek-v4.1-flash",
   allowedOrigins: ["https://lpjin-app.pages.dev"],
   ocrWorkerConcurrency: 4,
 };

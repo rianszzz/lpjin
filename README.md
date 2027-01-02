@@ -9,7 +9,7 @@ LPJin memeriksa bukti belanja, mencocokkan transaksi dengan RAB hingga tingkat h
 | **Frontend PWA** | React 19, Vite, Tailwind CSS v4, TypeScript | **Cloudflare Pages (Free)** — `https://lpjin-app.pages.dev` |
 | **Backend API** | **Elysia + Bun** (`bunVersion: "1.x"`), `postgres.js`, `jose`, `exceljs`, `docx` | **Vercel Functions / Fluid Compute (Hobby Free)** |
 | **Database & Storage** | PostgreSQL 17 + RLS (13 tabel) + Private Buckets (`bukti-transaksi`, `dokumen-lpj`) | **Supabase** |
-| **AI OCR & Analisis** | DeepSeek (`deepseek-flash`) dengan circuit breaker & strict JSON schema | API eksternal (server-side only) |
+| **AI OCR & Analisis** | DeepSeek V4.1 Flash (`deepseek-v4.1-flash`) via `https://api.zrouter.dev/v1` (circuit breaker & strict JSON schema) | API eksternal (server-side only) |
 
 ## Struktur Monorepo
 

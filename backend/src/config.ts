@@ -7,6 +7,7 @@ export interface Config {
   supabaseJwtSecret: string;
   deepseekApiKey: string;
   deepseekBaseUrl: string;
+  deepseekModel: string;
   allowedOrigins: string[];
   ocrWorkerConcurrency: number;
 }
@@ -29,9 +30,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     supabaseServiceRoleKey: (env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),
     supabaseJwtSecret: (env.SUPABASE_JWT_SECRET || "").trim(),
     deepseekApiKey: (env.DEEPSEEK_API_KEY || "").trim(),
-    deepseekBaseUrl: (env.DEEPSEEK_BASE_URL || "https://api.deepseek.com")
+    deepseekBaseUrl: (env.DEEPSEEK_BASE_URL || "https://api.zrouter.dev/v1")
       .trim()
       .replace(/\/+$/, ""),
+    deepseekModel: (env.DEEPSEEK_MODEL || "deepseek-v4.1-flash").trim(),
     allowedOrigins,
     ocrWorkerConcurrency:
       Number.isFinite(concurrency) && concurrency >= 1 && concurrency <= 16

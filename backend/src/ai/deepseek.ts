@@ -5,7 +5,7 @@ import {
   type LineItem,
 } from "../domain/models";
 
-export const MODEL_DEEPSEEK_FLASH = "deepseek-flash";
+export const MODEL_DEEPSEEK_FLASH = "deepseek-v4.1-flash";
 
 // 100% statis tanpa tanggal/UUID/nama kegiatan agar DeepSeek Prompt Caching optimal
 export const STATIC_SYSTEM_PROMPT = `Anda adalah asisten pemeriksaan kepatuhan bukti belanja dan penyusunan LPJ kegiatan mahasiswa (LPJin).
@@ -241,15 +241,22 @@ export class DeepSeekClient implements AIProvider {
   private readonly backoffsMs = [1000, 3000];
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly model: string;
 
-  constructor(apiKey: string, baseUrl = "https://api.deepseek.com", breaker?: CircuitBreaker) {
+  constructor(
+    apiKey: string,
+    baseUrl = "https://api.zrouter.dev/v1",
+    model = MODEL_DEEPSEEK_FLASH,
+    breaker?: CircuitBreaker,
+  ) {
     this.apiKey = apiKey.trim();
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.model = model.trim() || MODEL_DEEPSEEK_FLASH;
     this.breaker = breaker ?? new CircuitBreaker();
   }
 
   name(): string {
-    return MODEL_DEEPSEEK_FLASH;
+    return this.model;
   }
 
   async chatJSON(req: ChatRequest): Promise<ChatResponse> {
@@ -273,7 +280,7 @@ export class DeepSeekClient implements AIProvider {
         : req.userPrompt;
 
     const payload: Record<string, unknown> = {
-      model: MODEL_DEEPSEEK_FLASH,
+      model: this.model,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },
@@ -337,7 +344,7 @@ export class DeepSeekClient implements AIProvider {
         this.breaker.recordSuccess();
         return {
           content,
-          model: MODEL_DEEPSEEK_FLASH,
+          model: this.model,
           promptTokens: parsed.usage?.prompt_tokens ?? 0,
           outputTokens: parsed.usage?.completion_tokens ?? 0,
           durationMs: Date.now() - start,
