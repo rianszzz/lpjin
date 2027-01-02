@@ -20,3 +20,5 @@ node_modules/
 frontend/dist/
 frontend/dev-dist/
 .wrangler/
+
+.taste-skill/

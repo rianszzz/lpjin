@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  /* Surface & Canvas (Design.md Bab 2.1 + LPJin.figcraft) */
-  --color-canvas: #FAF9F6;
+  /* Surface & Canvas (low-chroma architectural stone) */
+  --color-canvas: #F7F7F5;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #F4F3EE;
-  --color-paper: #F5F7F4;
+  --color-surface-subtle: #EFEFEA;
+  --color-paper: #F1F5F3;
 
   /* Ink / Text */
   --color-ink: #18181B;
-  --color-ink-secondary: #4B5563;
+  --color-ink-secondary: #3F3F46;
   --color-ink-muted: #52525B;
 
   /* Primary: Ledger Teal */
@@ -17,7 +17,7 @@
   --color-teal-deep: #0B463B;
   --color-teal-tint: #E6F4F1;
 
-  /* Single Accent: Amber Stamp (khusus HITL & low-confidence) */
+  /* Single Accent: Amber Stamp (HITL & low-confidence) */
   --color-amber: #9A4407;
   --color-amber-text: #7C3605;
   --color-amber-tint: #FEF3C7;
@@ -31,27 +31,15 @@
   --color-info-text: #1E3A8A;
   --color-info-bg: #DBEAFE;
 
-  /* Landing Step Cards (Approved LPJin.figcraft) */
-  --color-step-blue: #E1ECFD;
-  --color-step-blue-hover: #204E85;
-  --color-step-blue-press: #143C66;
-  --color-step-mint: #E2F3EF;
-  --color-step-mint-hover: #0B5145;
-  --color-step-mint-press: #08392F;
-  --color-step-slate: #E8EEF5;
-  --color-step-slate-hover: #294A69;
-  --color-step-slate-press: #1B344E;
-
   /* Borders */
   --color-border-subtle: #D4D4D8;
   --color-border-control: #71717A;
 
   /* Typography */
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Radii */
-  --radius-control: 4px;
+  --radius-control: 6px;
   --radius-card: 8px;
   --radius-modal: 12px;
 }
@@ -59,7 +47,17 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   :focus-visible {
@@ -75,4 +73,34 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Purposeful GPU-composited scroll & entrance choreography */
+.lpj-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lpj-reveal.lpj-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.lpj-hero-media {
+  transform: scale(1.035);
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lpj-hero-media.lpj-visible {
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lpj-reveal,
+  .lpj-hero-media {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
 }

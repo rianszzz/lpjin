@@ -5,60 +5,112 @@ import { formatTimeWIB } from '../lib/format';
 import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
 import type { JejakAudit } from '../lib/types';
 
+function aktorTipeLabel(tipe: JejakAudit['aktor_tipe']): string {
+  const map: Record<JejakAudit['aktor_tipe'], string> = {
+    agen: 'Agen',
+    bendahara: 'Bendahara',
+    peninjau: 'Peninjau',
+    sistem: 'Sistem',
+  };
+  return map[tipe];
+}
+
+function kategoriLabel(kategori: JejakAudit['kategori']): string {
+  const map: Record<JejakAudit['kategori'], string> = {
+    tool_call: 'Langkah agen',
+    aturan: 'Aturan',
+    koreksi: 'Koreksi',
+    gerbang: 'Gerbang',
+    klarifikasi: 'Klarifikasi',
+    dokumen: 'Dokumen',
+  };
+  return map[kategori];
+}
+
 export const AuditPage: React.FC = () => {
   const { auditLogs } = useAppStore();
   const [aktorFilter, setAktorFilter] = useState<'semua' | 'agen' | 'bendahara'>('semua');
+  const [kategori, setKategori] = useState<'semua' | JejakAudit['kategori']>('semua');
   const [query, setQuery] = useState('');
   const [selectedDiff, setSelectedDiff] = useState<JejakAudit | null>(null);
 
   const filtered = auditLogs.filter((a) => {
     if (aktorFilter !== 'semua' && a.aktor_tipe !== aktorFilter) return false;
+    if (kategori !== 'semua' && a.kategori !== kategori) return false;
     if (query.trim()) {
       const q = query.toLowerCase();
       return (
         a.ringkasan.toLowerCase().includes(q) ||
         a.aksi.toLowerCase().includes(q) ||
-        a.aktor_label.toLowerCase().includes(q)
+        a.aktor_label.toLowerCase().includes(q) ||
+        kategoriLabel(a.kategori).toLowerCase().includes(q)
       );
     }
     return true;
   });
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell pageTitle="Jejak Audit">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Jejak Audit (Append-Only)</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Jejak Audit</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Catatan kronologis permanen atas setiap pemanggilan tool agen dan keputusan Bendahara. Tidak dapat diubah atau dihapus.
+            Catatan kronologis permanen untuk setiap langkah agen dan keputusan bendahara. Catatan ini tidak dapat diubah atau dihapus.
           </p>
         </div>
       </div>
 
-      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
+      <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           {(['semua', 'agen', 'bendahara'] as const).map((ak) => (
             <button
               key={ak}
               type="button"
               onClick={() => setAktorFilter(ak)}
-              className={`min-h-[40px] rounded-[8px] border px-3.5 text-xs font-bold capitalize ${
+              className={`min-h-[44px] rounded-[6px] border px-3.5 text-xs font-bold transition-colors ${
                 aktorFilter === ak
                   ? 'border-teal bg-teal text-white'
                   : 'border-border-subtle bg-surface text-ink-secondary hover:bg-surface-subtle'
               }`}
             >
-              {ak === 'semua' ? 'Semua Aktor' : ak}
+              {ak === 'semua' ? 'Semua Aktor' : ak === 'agen' ? 'Agen' : 'Bendahara'}
             </button>
           ))}
+
+          <div>
+            <label htmlFor="audit-category" className="sr-only">
+              Filter kategori jejak audit
+            </label>
+            <select
+              id="audit-category"
+              value={kategori}
+              onChange={(e) => setKategori(e.target.value as 'semua' | JejakAudit['kategori'])}
+              className="min-h-[44px] rounded-[6px] border border-border-control bg-surface px-3 text-xs font-semibold text-ink"
+            >
+              <option value="semua">Semua kategori</option>
+              <option value="tool_call">Langkah agen</option>
+              <option value="gerbang">Gerbang</option>
+              <option value="koreksi">Koreksi</option>
+              <option value="klarifikasi">Klarifikasi</option>
+              <option value="dokumen">Dokumen</option>
+              <option value="aturan">Aturan</option>
+            </select>
+          </div>
         </div>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari ringkasan, kode bukti, atau aksi..."
-          className="min-h-[44px] w-full rounded-[4px] border border-border-control bg-surface px-3 text-sm sm:max-w-xs"
-        />
+
+        <div className="w-full lg:max-w-xs">
+          <label htmlFor="audit-search" className="sr-only">
+            Cari jejak audit
+          </label>
+          <input
+            id="audit-search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari ringkasan, kode bukti, atau pelaku..."
+            className="min-h-[44px] w-full rounded-[6px] border border-border-control bg-surface px-3 text-sm"
+          />
+        </div>
       </div>
 
       <div className="mt-5">
@@ -66,61 +118,104 @@ export const AuditPage: React.FC = () => {
           <StatePanel
             kind="empty"
             title="Belum ada aktivitas yang cocok"
-            description="Ubah filter pencarian untuk melihat seluruh catatan audit pada kegiatan ini."
+            description="Ubah atau atur ulang filter pencarian untuk melihat seluruh catatan audit pada kegiatan ini."
+            actionLabel="Reset filter"
+            onAction={() => {
+              setAktorFilter('semua');
+              setKategori('semua');
+              setQuery('');
+            }}
           />
         ) : (
-          <div className="overflow-x-auto rounded-[8px] border border-border-subtle bg-surface">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-border-subtle bg-surface-subtle text-xs font-bold uppercase text-ink-secondary">
-                <tr>
-                  <th className="px-4 py-3">Waktu (WIB)</th>
-                  <th className="px-4 py-3">Aktor</th>
-                  <th className="px-4 py-3">Kategori</th>
-                  <th className="px-4 py-3">Ringkasan</th>
-                  <th className="px-4 py-3 text-right">Detail</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle/70">
-                {filtered.map((a) => (
-                  <tr key={a.id}>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-muted">
-                      {formatTimeWIB(a.created_at)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-ink">{a.aktor_label}</div>
-                      <div className="font-mono text-[11px] text-ink-muted">{a.aktor_tipe}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge
-                        tone={a.kategori === 'gerbang' ? 'teal' : a.kategori === 'koreksi' ? 'amber' : 'neutral'}
-                        label={a.kategori}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-ink">{a.ringkasan}</td>
-                    <td className="px-4 py-3 text-right">
-                      {a.payload_diff ? (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedDiff(a)}
-                          className="min-h-[36px] rounded-[6px] border border-border-subtle px-2.5 text-xs font-bold text-teal hover:bg-teal-tint"
-                        >
-                          Lihat Detail Diff
-                        </button>
-                      ) : (
-                        <span className="font-mono text-xs text-ink-muted">-</span>
-                      )}
-                    </td>
+          <>
+            {/* Kartu responsif mobile (< 768px) */}
+            <div className="space-y-3 md:hidden">
+              {filtered.map((a) => (
+                <article key={a.id} className="rounded-[8px] border border-border-subtle bg-surface p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-ink-muted tabular-nums">{formatTimeWIB(a.created_at)}</span>
+                    <StatusBadge
+                      tone={a.kategori === 'gerbang' ? 'teal' : a.kategori === 'koreksi' ? 'amber' : 'neutral'}
+                      label={kategoriLabel(a.kategori)}
+                    />
+                  </div>
+                  <div className="mt-2">
+                    <div className="text-sm font-semibold text-ink">{a.aktor_label}</div>
+                    <div className="text-xs text-ink-muted">{aktorTipeLabel(a.aktor_tipe)}</div>
+                  </div>
+                  <p className="mt-2 text-sm text-ink">{a.ringkasan}</p>
+                  {a.payload_diff && (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDiff(a)}
+                        className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
+                      >
+                        Lihat perubahan
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+
+            {/* Tabel desktop (>= 768px) */}
+            <div className="hidden overflow-x-auto rounded-[8px] border border-border-subtle bg-surface md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border-subtle bg-surface-subtle text-xs font-bold text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3">Waktu (WIB)</th>
+                    <th className="px-4 py-3">Aktor</th>
+                    <th className="px-4 py-3">Kategori</th>
+                    <th className="px-4 py-3">Ringkasan</th>
+                    <th className="px-4 py-3 text-right">Perubahan</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border-subtle/70">
+                  {filtered.map((a) => (
+                    <tr key={a.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-muted tabular-nums">
+                        {formatTimeWIB(a.created_at)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-ink">{a.aktor_label}</div>
+                        <div className="text-xs text-ink-muted">{aktorTipeLabel(a.aktor_tipe)}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          tone={a.kategori === 'gerbang' ? 'teal' : a.kategori === 'koreksi' ? 'amber' : 'neutral'}
+                          label={kategoriLabel(a.kategori)}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-ink">{a.ringkasan}</td>
+                      <td className="px-4 py-3 text-right">
+                        {a.payload_diff ? (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDiff(a)}
+                            className="inline-flex min-h-[44px] items-center rounded-[6px] border border-border-subtle px-3 text-xs font-bold text-teal hover:bg-teal-tint"
+                          >
+                            Lihat perubahan
+                          </button>
+                        ) : (
+                          <span className="text-xs text-ink-muted">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
-      <Modal open={selectedDiff !== null} title={`Detail Perubahan: ${selectedDiff?.aksi || ''}`} onClose={() => setSelectedDiff(null)}>
-        <pre className="max-h-80 overflow-auto rounded-[6px] bg-surface-subtle p-3 font-mono text-xs text-ink">
-          {JSON.stringify(selectedDiff?.payload_diff, null, 2)}
+      <Modal open={selectedDiff !== null} title="Rincian Perubahan" onClose={() => setSelectedDiff(null)}>
+        {selectedDiff && (
+          <p className="mb-3 text-sm text-ink-secondary">{selectedDiff.ringkasan}</p>
+        )}
+        <pre className="max-h-80 overflow-auto rounded-[6px] border border-border-subtle bg-surface-subtle p-3 text-xs text-ink">
+          <code className="font-mono">{JSON.stringify(selectedDiff?.payload_diff, null, 2)}</code>
         </pre>
       </Modal>
     </WorkspaceShell>

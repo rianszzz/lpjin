@@ -1,61 +1,195 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { WorkspaceShell } from '../app/WorkspaceShell';
 import { useAppStore } from '../features/demo/demoStore';
-import { formatRupiah } from '../lib/format';
+import { formatRupiah, formatTimeWIB } from '../lib/format';
 import { Modal, StatePanel, StatusBadge } from '../components/Primitives';
-import { IconCheck, IconDocument, IconLock } from '../components/Icons';
+import { IconCheck, IconDocument, IconDownload, IconLock } from '../components/Icons';
+import { useToast } from '../components/Toast';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export const Gerbang3Page: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const { session, activeOrg, kegiatanList, posRAB, transaksiList, dokumenList, decideGate3 } = useAppStore();
 
-  const keg = kegiatanList.find((k) => k.id === id) || kegiatanList[0];
+  const activeKegiatan = kegiatanList.find((k) => k.id === id) || kegiatanList[0];
   const isBendahara = session?.peran === 'bendahara';
-  const isFinal = keg?.status === 'finalized';
+  const isFinal = activeKegiatan?.status === 'finalized';
 
   const [openRevision, setOpenRevision] = useState(false);
-  const [revNote, setRevNote] = useState('');
+  const [openConfirmFinal, setOpenConfirmFinal] = useState(false);
+  const [catatanRevisi, setCatatanRevisi] = useState('');
   const [revErr, setRevErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const approvedTx = transaksiList.filter((t) => t.status_gerbang_1 === 'disetujui' || t.status_gerbang_1 === 'dikoreksi');
+  const approvedTx = transaksiList.filter(
+    (t) => t.status_gerbang_1 === 'disetujui' || t.status_gerbang_1 === 'dikoreksi',
+  );
   const totalRealisasi = approvedTx.reduce((s, t) => s + t.total_nominal, 0);
-  const saldoAkhir = (keg?.pagu_dana || 0) - totalRealisasi;
+  const saldoAkhir = (activeKegiatan?.pagu_dana || 0) - totalRealisasi;
 
   const latestVersion = dokumenList.reduce((m, d) => Math.max(m, d.versi), 0);
   const latestDocs = dokumenList.filter((d) => d.versi === latestVersion);
   const canDownload = isFinal || isBendahara;
 
+  const previousVersions = useMemo(() => {
+    const map = new Map<number, { versi: number; created_at: string; catatan_revisi?: string | null }>();
+    for (const doc of dokumenList) {
+      if (doc.status === 'superseded') {
+        const existing = map.get(doc.versi);
+        if (!existing || (!existing.catatan_revisi && doc.catatan_revisi)) {
+          map.set(doc.versi, {
+            versi: doc.versi,
+            created_at: doc.created_at,
+            catatan_revisi: doc.catatan_revisi,
+          });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.versi - a.versi);
+  }, [dokumenList]);
+
   const exportDemoCSV = () => {
     const header = 'Kode Pos,Nama Pos,Anggaran,Realisasi,Sisa';
     const lines = posRAB.map((r) => {
       const real = approvedTx.filter((t) => t.pos_rab_id === r.id).reduce((s, t) => s + t.total_nominal, 0);
-      return `${r.kode_pos},"${r.nama_pos}",${r.total_anggaran},${real},${r.total_anggaran - real}`;
+      const safeNama = r.nama_pos.replace(/"/g, '""');
+      return `${r.kode_pos},"${safeNama}",${r.total_anggaran},${real},${r.total_anggaran - real}`;
     });
-    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const csvContent = `\uFEFF${[header, ...lines].join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `buku-kas-${keg.id}-v${latestVersion || 1}.csv`;
+    a.download = `buku-kas-${activeKegiatan.id}-v${latestVersion || 1}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('Buku Kas berhasil diunduh.');
+  };
+
+  const exportDemoDoc = () => {
+    const rabRows = posRAB
+      .map((r) => {
+        const real = approvedTx.filter((t) => t.pos_rab_id === r.id).reduce((s, t) => s + t.total_nominal, 0);
+        return `<tr>
+          <td>${escapeHtml(r.kode_pos)}</td>
+          <td>${escapeHtml(r.nama_pos)}</td>
+          <td style="text-align:right">${escapeHtml(formatRupiah(r.total_anggaran))}</td>
+          <td style="text-align:right">${escapeHtml(formatRupiah(real))}</td>
+          <td style="text-align:right">${escapeHtml(formatRupiah(r.total_anggaran - real))}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const txRows = approvedTx
+      .map(
+        (t) => `<tr>
+          <td>${escapeHtml(t.kode_bukti)}</td>
+          <td>${escapeHtml(t.tanggal_transaksi || '-')}</td>
+          <td>${escapeHtml(t.nama_merchant || '-')}</td>
+          <td>${escapeHtml(t.uraian)}</td>
+          <td style="text-align:right">${escapeHtml(formatRupiah(t.total_nominal))}</td>
+        </tr>`,
+      )
+      .join('');
+
+    const statusText = isFinal ? `Final v${latestVersion || 1}` : `Draf v${latestVersion || 1}`;
+
+    const htmlDoc = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>LPJ ${escapeHtml(activeKegiatan.nama)}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #1c1917; line-height: 1.5; font-size: 11pt; }
+    h1, h2, h3 { color: #0f5c4d; }
+    .cover { text-align: center; border-bottom: 2px solid #0f5c4d; padding-bottom: 16px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 16px; font-size: 10pt; }
+    th, td { border: 1px solid #d6d3d1; padding: 6px 8px; text-align: left; }
+    th { background-color: #f5f5f4; }
+    .sig-table td { border: none; text-align: center; padding-top: 24px; width: 33.3%; }
+  </style>
+</head>
+<body>
+  <div class="cover">
+    <p><strong>Laporan Pertanggungjawaban Keuangan (${escapeHtml(statusText)})</strong></p>
+    <h1>${escapeHtml(activeKegiatan.nama)}</h1>
+    <p>${escapeHtml(activeOrg.nama)} | ${escapeHtml(activeOrg.institusi)}</p>
+    <p>Pelaksanaan: ${escapeHtml(activeKegiatan.tanggal_mulai)} s.d. ${escapeHtml(activeKegiatan.tanggal_selesai)}</p>
+  </div>
+
+  <h2>BAB I: Pendahuluan dan Ringkasan Anggaran</h2>
+  <p>Kegiatan ${escapeHtml(activeKegiatan.nama)} dilaksanakan oleh ${escapeHtml(activeOrg.nama)} (${escapeHtml(activeOrg.institusi)}) pada ${escapeHtml(activeKegiatan.tanggal_mulai)} s.d. ${escapeHtml(activeKegiatan.tanggal_selesai)}.</p>
+  <table>
+    <tr><th>Pagu Dana</th><th>Total Realisasi</th><th>Saldo Akhir</th><th>Transaksi Terverifikasi</th></tr>
+    <tr>
+      <td>${escapeHtml(formatRupiah(activeKegiatan.pagu_dana))}</td>
+      <td>${escapeHtml(formatRupiah(totalRealisasi))}</td>
+      <td>${escapeHtml(formatRupiah(saldoAkhir))}</td>
+      <td>${approvedTx.length} transaksi</td>
+    </tr>
+  </table>
+
+  <h2>BAB II: Ringkasan Realisasi per Pos RAB</h2>
+  <table>
+    <thead>
+      <tr><th>Kode Pos</th><th>Nama Pos</th><th>Anggaran</th><th>Realisasi</th><th>Sisa</th></tr>
+    </thead>
+    <tbody>${rabRows}</tbody>
+  </table>
+
+  <h2>BAB III: Rincian Transaksi Terverifikasi</h2>
+  <table>
+    <thead>
+      <tr><th>Kode Bukti</th><th>Tanggal</th><th>Toko / Penerima</th><th>Uraian</th><th>Nominal</th></tr>
+    </thead>
+    <tbody>${txRows}</tbody>
+  </table>
+
+  <h2>BAB IV: Lembar Pengesahan</h2>
+  <table class="sig-table">
+    <tr>
+      <td>Ketua Pelaksana<br /><br /><br /><strong>${escapeHtml(activeKegiatan.nama_ketua || '-')}</strong></td>
+      <td>Bendahara<br /><br /><br /><strong>${escapeHtml(activeKegiatan.nama_bendahara || '-')}</strong></td>
+      <td>Pembina<br /><br /><br /><strong>${escapeHtml(activeKegiatan.nama_pembina || '-')}</strong></td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob([`\uFEFF${htmlDoc}`], { type: 'application/msword;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lpj-${activeKegiatan.id}-v${latestVersion || 1}.doc`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Dokumen LPJ berhasil diunduh.');
   };
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell pageTitle="Gerbang 3: Pratinjau dan Finalisasi">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 3: Pratinjau & Finalisasi Dokumen</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Gerbang 3: Pratinjau & Finalisasi</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Periksa Buku Kas Umum (.xlsx) dan draf LPJ (.docx) sebelum mengunci laporan menjadi FINAL.
+            Periksa Buku Kas Umum dan draf LPJ sebelum mengunci laporan menjadi final.
           </p>
         </div>
         {latestVersion > 0 && (
           <StatusBadge
             tone={isFinal ? 'ok' : 'amber'}
-            label={isFinal ? `FINAL v${latestVersion} (Terkunci)` : `DRAF v${latestVersion}`}
+            label={isFinal ? `Final v${latestVersion} (Terkunci)` : `Draf v${latestVersion}`}
             icon={isFinal ? 'ok' : 'lock'}
           />
         )}
@@ -66,9 +200,9 @@ export const Gerbang3Page: React.FC = () => {
           <StatePanel
             kind="empty"
             title="Dokumen belum dibuat"
-            description="Selesaikan dan setujui Gerbang 2 terlebih dahulu agar sistem menyusun Buku Kas (.xlsx) dan draf LPJ (.docx)."
+            description="Selesaikan dan setujui Gerbang 2 terlebih dahulu agar sistem menyusun buku kas dan draf LPJ."
             actionLabel="Buka Gerbang 2"
-            onAction={() => navigate(`/kegiatan/${keg.id}/gerbang-2`)}
+            onAction={() => navigate(`/kegiatan/${activeKegiatan.id}/gerbang-2`)}
           />
         </div>
       ) : (
@@ -76,45 +210,46 @@ export const Gerbang3Page: React.FC = () => {
           {!isBendahara && !isFinal && (
             <div className="mt-5 flex items-center gap-2.5 rounded-[8px] border border-amber/30 bg-amber-tint p-4 text-sm font-semibold text-amber-text">
               <IconLock className="h-4 w-4 shrink-0" />
-              <span>Anda masuk sebagai Peninjau. Tautan unduh dokumen baru aktif setelah Bendahara memfinalisasi Gerbang 3.</span>
+              <span>Anda masuk sebagai peninjau. Tautan unduh dokumen baru aktif setelah bendahara memfinalisasi Gerbang 3.</span>
             </div>
           )}
 
-          {/* Dua Panel Pratinjau: XLSX + DOCX (Design.md Bab 3.5) */}
+          {/* Dua Panel Pratinjau: Buku Kas + Draf LPJ */}
           <div className="mt-6 grid gap-5 lg:grid-cols-12">
-            {/* Panel Kiri: Pratinjau Buku Kas XLSX */}
+            {/* Panel Kiri: Pratinjau Buku Kas */}
             <section className="rounded-[8px] border border-border-subtle bg-surface p-5 lg:col-span-6">
-              <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
-                <div className="flex items-center gap-2">
-                  <IconDocument className="h-5 w-5 text-teal" />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                <div className="flex items-center gap-2.5">
+                  <IconDocument className="h-5 w-5 shrink-0 text-teal" />
                   <div>
-                    <h2 className="text-base font-bold text-ink">Buku Kas Umum (.xlsx)</h2>
-                    <p className="text-xs text-ink-muted">4 sheet berumus: Ringkasan, Buku Kas, Temuan, Jejak Audit</p>
+                    <h2 className="text-base font-bold text-ink">Buku Kas Umum (CSV / Excel)</h2>
+                    <p className="text-xs text-ink-muted">4 lembar berformula: Ringkasan, Buku Kas, Temuan, Jejak Audit</p>
                   </div>
                 </div>
                 {canDownload && (
                   <button
                     type="button"
                     onClick={exportDemoCSV}
-                    className="min-h-[38px] rounded-[6px] border border-teal px-3 text-xs font-bold text-teal hover:bg-teal-tint"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
                   >
-                    Unduh {isFinal ? 'FINAL' : `DRAF v${latestVersion}`}
+                    <IconDownload className="h-3.5 w-3.5" />
+                    <span>Unduh {isFinal ? 'Final' : `Draf v${latestVersion}`}</span>
                   </button>
                 )}
               </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-[6px] bg-surface-subtle p-3 text-xs">
+              <div className="mt-4 grid grid-cols-1 gap-3 rounded-[6px] bg-surface-subtle p-3.5 text-xs sm:grid-cols-3">
                 <div>
                   <div className="text-ink-muted">Pagu Dana</div>
-                  <div className="mt-0.5 font-mono font-bold tabular-nums">{formatRupiah(keg.pagu_dana)}</div>
+                  <div className="mt-0.5 text-sm font-bold text-ink tabular-nums">{formatRupiah(activeKegiatan.pagu_dana)}</div>
                 </div>
                 <div>
                   <div className="text-ink-muted">Realisasi</div>
-                  <div className="mt-0.5 font-mono font-bold tabular-nums text-teal">{formatRupiah(totalRealisasi)}</div>
+                  <div className="mt-0.5 text-sm font-bold text-teal tabular-nums">{formatRupiah(totalRealisasi)}</div>
                 </div>
                 <div>
                   <div className="text-ink-muted">Saldo Akhir</div>
-                  <div className="mt-0.5 font-mono font-bold tabular-nums">{formatRupiah(saldoAkhir)}</div>
+                  <div className="mt-0.5 text-sm font-bold text-ink tabular-nums">{formatRupiah(saldoAkhir)}</div>
                 </div>
               </div>
 
@@ -122,10 +257,10 @@ export const Gerbang3Page: React.FC = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-border-subtle bg-surface-subtle text-ink-secondary">
                     <tr>
-                      <th className="px-2.5 py-2">Pos</th>
-                      <th className="px-2.5 py-2 text-right">Anggaran</th>
-                      <th className="px-2.5 py-2 text-right">Realisasi</th>
-                      <th className="px-2.5 py-2 text-right">Sisa</th>
+                      <th className="px-2.5 py-2 font-semibold">Pos</th>
+                      <th className="px-2.5 py-2 text-right font-semibold">Anggaran</th>
+                      <th className="px-2.5 py-2 text-right font-semibold">Realisasi</th>
+                      <th className="px-2.5 py-2 text-right font-semibold">Sisa</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle/70">
@@ -134,11 +269,11 @@ export const Gerbang3Page: React.FC = () => {
                       return (
                         <tr key={r.id}>
                           <td className="px-2.5 py-2 font-medium text-ink">
-                            <span className="font-mono text-teal">{r.kode_pos}</span> {r.nama_pos}
+                            <span className="font-semibold text-teal tabular-nums">{r.kode_pos}</span> {r.nama_pos}
                           </td>
-                          <td className="px-2.5 py-2 text-right font-mono tabular-nums">{formatRupiah(r.total_anggaran)}</td>
-                          <td className="px-2.5 py-2 text-right font-mono tabular-nums">{formatRupiah(real)}</td>
-                          <td className="px-2.5 py-2 text-right font-mono font-bold tabular-nums">{formatRupiah(r.total_anggaran - real)}</td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">{formatRupiah(r.total_anggaran)}</td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">{formatRupiah(real)}</td>
+                          <td className="px-2.5 py-2 text-right font-bold tabular-nums">{formatRupiah(r.total_anggaran - real)}</td>
                         </tr>
                       );
                     })}
@@ -147,71 +282,110 @@ export const Gerbang3Page: React.FC = () => {
               </div>
             </section>
 
-            {/* Panel Kanan: Pratinjau Draf LPJ DOCX */}
+            {/* Panel Kanan: Pratinjau Draf LPJ */}
             <section className="rounded-[8px] border border-border-subtle bg-surface p-5 lg:col-span-6">
-              <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-ink">Pratinjau Draf LPJ (.docx)</h2>
-                  <p className="text-xs text-ink-muted">Templat standar ormawa (Cover, BAB I–IV, Pengesahan, Lampiran)</p>
+                  <h2 className="text-base font-bold text-ink">
+                    {isFinal ? 'Dokumen LPJ Final (.doc)' : 'Pratinjau Draf LPJ (.doc)'}
+                  </h2>
+                  <p className="text-xs text-ink-muted">Templat standar ormawa (Sampul, BAB I s.d. IV, Pengesahan, Lampiran)</p>
                 </div>
-                <StatusBadge tone={isFinal ? 'ok' : 'info'} label={`v${latestVersion}`} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone={isFinal ? 'ok' : 'info'} label={`v${latestVersion}`} />
+                  {canDownload && (
+                    <button
+                      type="button"
+                      onClick={exportDemoDoc}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-teal px-3.5 text-xs font-bold text-teal hover:bg-teal-tint"
+                    >
+                      <IconDownload className="h-3.5 w-3.5" />
+                      <span>{isFinal ? 'Unduh LPJ Final (.doc)' : 'Unduh Draf LPJ (.doc)'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <article className="mt-4 space-y-3 rounded-[6px] border border-border-subtle bg-canvas p-4 text-sm leading-relaxed text-ink">
                 <div className="border-b border-border-subtle pb-3 text-center">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  <p className="text-xs font-semibold text-ink-muted">
                     Laporan Pertanggungjawaban Keuangan
                   </p>
-                  <h3 className="mt-1 text-base font-extrabold">{keg.nama}</h3>
+                  <h3 className="mt-1 text-base font-extrabold text-ink">{activeKegiatan.nama}</h3>
                   <p className="text-xs text-ink-secondary">
-                    {activeOrg.nama} • {activeOrg.institusi} ({keg.tanggal_mulai} s.d. {keg.tanggal_selesai})
+                    {activeOrg.nama} · {activeOrg.institusi} ({activeKegiatan.tanggal_mulai} s.d. {activeKegiatan.tanggal_selesai})
                   </p>
                 </div>
 
                 <div>
                   <h4 className="font-bold text-teal">BAB I: Pendahuluan & Ringkasan</h4>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    Kegiatan {keg.nama} mengelola pagu dana sebesar {formatRupiah(keg.pagu_dana)} dengan total realisasi {formatRupiah(totalRealisasi)} dari {approvedTx.length} transaksi terverifikasi dan saldo akhir {formatRupiah(saldoAkhir)}.
+                    Kegiatan {activeKegiatan.nama} mengelola pagu dana sebesar {formatRupiah(activeKegiatan.pagu_dana)} dengan total realisasi{' '}
+                    {formatRupiah(totalRealisasi)} dari {approvedTx.length} transaksi terverifikasi dan saldo akhir {formatRupiah(saldoAkhir)}.
                   </p>
                 </div>
 
                 <div>
                   <h4 className="font-bold text-teal">BAB IV: Lembar Pengesahan</h4>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-                    <div className="rounded-[4px] border border-border-subtle bg-surface p-2">
+                  <div className="mt-2 grid grid-cols-1 gap-2 text-center text-xs sm:grid-cols-3">
+                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
                       <div className="text-ink-muted">Ketua Pelaksana</div>
-                      <div className="mt-4 font-bold">{keg.nama_ketua || '-'}</div>
+                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_ketua || '-'}</div>
                     </div>
-                    <div className="rounded-[4px] border border-border-subtle bg-surface p-2">
+                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
                       <div className="text-ink-muted">Bendahara</div>
-                      <div className="mt-4 font-bold">{keg.nama_bendahara || '-'}</div>
+                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_bendahara || '-'}</div>
                     </div>
-                    <div className="rounded-[4px] border border-border-subtle bg-surface p-2">
+                    <div className="rounded-[6px] border border-border-subtle bg-surface p-2.5">
                       <div className="text-ink-muted">Pembina</div>
-                      <div className="mt-4 font-bold">{keg.nama_pembina || '-'}</div>
+                      <div className="mt-4 font-bold text-ink">{activeKegiatan.nama_pembina || '-'}</div>
                     </div>
                   </div>
                 </div>
               </article>
 
               {latestDocs.some((d) => d.catatan_revisi) && (
-                <p className="mt-3 rounded-[4px] bg-surface-subtle p-2.5 text-xs text-ink-secondary">
+                <p className="mt-3 rounded-[6px] bg-surface-subtle p-2.5 text-xs text-ink-secondary">
                   <strong>Catatan revisi v{latestVersion}:</strong> {latestDocs.find((d) => d.catatan_revisi)?.catatan_revisi}
                 </p>
               )}
             </section>
           </div>
 
+          {/* Riwayat versi dokumen sebelumnya (jika ada versi superseded) */}
+          {previousVersions.length > 0 && (
+            <section className="mt-5 rounded-[8px] border border-border-subtle bg-surface p-5">
+              <h2 className="text-base font-bold text-ink">Riwayat versi dokumen</h2>
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                Versi terdahulu tetap disimpan sebagai arsip revisi sebelum penyusunan versi terbaru.
+              </p>
+              <ul className="mt-3 divide-y divide-border-subtle/70">
+                {previousVersions.map((ver) => (
+                  <li key={ver.versi} className="flex flex-col justify-between gap-1.5 py-2.5 text-xs sm:flex-row sm:items-center">
+                    <div>
+                      <span className="font-bold text-ink tabular-nums">Versi v{ver.versi}</span>
+                      <span className="ml-2 text-ink-muted tabular-nums">{formatTimeWIB(ver.created_at)}</span>
+                      {ver.catatan_revisi && (
+                        <p className="mt-0.5 text-ink-secondary">Catatan: {ver.catatan_revisi}</p>
+                      )}
+                    </div>
+                    <StatusBadge tone="neutral" label="Digantikan" />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {notice && (
-            <div className="mt-4 flex items-center gap-2 rounded-[8px] bg-ok-bg px-4 py-3 text-sm font-semibold text-ok-text">
+            <div className="mt-4 flex items-center gap-2 rounded-[8px] border border-ok-text/20 bg-ok-bg px-4 py-3 text-sm font-semibold text-ok-text">
               <IconCheck className="h-4 w-4 shrink-0" />
               <span>{notice}</span>
             </div>
           )}
 
-          {/* Sticky Decision Bar Gerbang 3 */}
+          {/* Bilah Keputusan Gerbang 3 */}
           {isBendahara && !isFinal && (
-            <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[10px] border border-border-subtle bg-surface p-4 shadow-md sm:flex-row sm:items-center">
+            <div className="sticky bottom-3 mt-6 flex flex-col justify-between gap-3 rounded-[8px] border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center">
               <p className="text-sm font-semibold text-ink">
                 Setelah difinalisasi, seluruh data kegiatan dan dokumen v{latestVersion} dikunci permanen.
               </p>
@@ -219,21 +393,18 @@ export const Gerbang3Page: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setRevNote('');
+                    setCatatanRevisi('');
                     setRevErr(null);
                     setOpenRevision(true);
                   }}
-                  className="min-h-[44px] rounded-[8px] border border-border-subtle px-4 text-sm font-bold text-ink hover:bg-surface-subtle"
+                  className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-bold text-ink hover:bg-surface-subtle"
                 >
                   Minta Revisi
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    decideGate3('setuju');
-                    setNotice(`Dokumen v${latestVersion} resmi dikunci sebagai FINAL dan siap diserahkan.`);
-                  }}
-                  className="min-h-[44px] rounded-[8px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
+                  onClick={() => setOpenConfirmFinal(true)}
+                  className="min-h-[44px] rounded-[6px] bg-teal px-5 text-sm font-bold text-white hover:bg-teal-deep"
                 >
                   Setujui dan Finalisasi
                 </button>
@@ -243,32 +414,84 @@ export const Gerbang3Page: React.FC = () => {
         </>
       )}
 
+      {/* Modal Konfirmasi Finalisasi */}
+      <Modal open={openConfirmFinal} title="Konfirmasi Finalisasi LPJ" onClose={() => setOpenConfirmFinal(false)}>
+        <p className="text-sm text-ink-secondary">
+          Finalisasi akan mengunci seluruh data kegiatan, transaksi, dan dokumen v{latestVersion} secara permanen sehingga tidak dapat diubah lagi. Peninjau juga dapat langsung mengunduh dokumen final setelah tahap ini.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setOpenConfirmFinal(false)}
+            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const err = decideGate3('setuju', undefined, activeKegiatan?.id);
+              if (err) {
+                toast.error(err);
+                return;
+              }
+              setOpenConfirmFinal(false);
+              setNotice(`Dokumen v${latestVersion} resmi dikunci sebagai final dan siap diserahkan.`);
+              toast.success('Dokumen LPJ resmi dikunci sebagai final.');
+            }}
+            className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
+          >
+            Ya, kunci sebagai final
+          </button>
+        </div>
+      </Modal>
+
+      {/* Modal Minta Revisi */}
       <Modal open={openRevision} title="Minta Revisi Dokumen" onClose={() => setOpenRevision(false)}>
         <p className="text-sm text-ink-secondary">
           Tuliskan bagian yang perlu diperbaiki (minimal 10 karakter). Sistem akan membuat versi baru (v{latestVersion + 1}) tanpa menghapus riwayat versi lama.
         </p>
-        {revErr && <p className="mt-2 rounded-[6px] bg-danger-bg p-2 text-xs font-semibold text-danger-text">{revErr}</p>}
+        {revErr && (
+          <p role="alert" className="mt-2 rounded-[6px] border border-danger/25 bg-danger-bg p-2.5 text-xs font-semibold text-danger-text">
+            {revErr}
+          </p>
+        )}
+        <label htmlFor="revision-note-textarea" className="mt-3 block text-xs font-bold text-ink">
+          Catatan revisi
+        </label>
         <textarea
+          id="revision-note-textarea"
           rows={3}
-          value={revNote}
-          onChange={(e) => setRevNote(e.target.value)}
+          value={catatanRevisi}
+          onChange={(e) => setCatatanRevisi(e.target.value)}
           placeholder="Contoh: Tambahkan penjelasan singkat mengenai penyesuaian harga konsumsi pada Bab I."
-          className="mt-3 w-full rounded-[4px] border border-border-control p-3 text-sm"
+          className="mt-1.5 w-full rounded-[6px] border border-border-control bg-surface p-3 text-sm"
         />
+        <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
+          {catatanRevisi.trim().length}/10 karakter minimal
+        </p>
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={() => setOpenRevision(false)} className="min-h-[42px] rounded-[8px] border border-border-subtle px-4 text-sm font-semibold">Batal</button>
+          <button
+            type="button"
+            onClick={() => setOpenRevision(false)}
+            className="min-h-[44px] rounded-[6px] border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-surface-subtle"
+          >
+            Batal
+          </button>
           <button
             type="button"
             onClick={() => {
-              const err = decideGate3('revisi', revNote);
+              const err = decideGate3('revisi', catatanRevisi, activeKegiatan?.id);
               if (err) {
                 setRevErr(err);
+                toast.error(err);
               } else {
                 setOpenRevision(false);
                 setNotice(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
+                toast.success(`Draf revisi v${latestVersion + 1} berhasil disusun.`);
               }
             }}
-            className="min-h-[42px] rounded-[8px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
+            className="min-h-[44px] rounded-[6px] bg-teal px-4 text-sm font-bold text-white hover:bg-teal-deep"
           >
             Susun Versi v{latestVersion + 1}
           </button>
